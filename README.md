@@ -2,6 +2,12 @@
 
 Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inicial: Xiaomi MiTV-MOOQ0, Android 10), con un kit ADB para quitar software innecesario y mejorar la velocidad **sin root**.
 
+## Variantes
+| Variante | Televisor | Paquete | Instalación |
+|---|---|---|---|
+| `mitv` | Xiaomi MiTV-MOOQ0 (v1.0.0 verificada) | `com.jhonatan.tvos` | [`tools/adb-kit/`](tools/adb-kit/README.md) |
+| `kalley` | Kalley con Google TV (sin verificar) | `com.jhonatan.tvos.kalley` | [`tools/adb-kit/kalley/`](tools/adb-kit/kalley/README.md) |
+
 - Decisiones y arquitectura: [`docs/decisiones.md`](docs/decisiones.md)
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
@@ -10,7 +16,7 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 
 ## Compilar (Android Studio)
 1. **File › Open…** y elige la carpeta del repositorio. Espera a que termine la sincronización de Gradle.
-2. Selecciona la variante **release**: **Build › Select Build Variant…** › `app` = `release`.
+2. Selecciona la variante: **Build › Select Build Variant…** › `app` = `mitvRelease` (MiTV) o `kalleyRelease` (Kalley).
    (Release usa R8: arranca más rápido y usa menos memoria.)
 3. Clave propia (una sola vez, recomendado para la v1.0):
    - **Build › Generate Signed App Bundle / APK… › APK › Create new…** y guarda `tvos-release.jks` en la raíz del repositorio. Cancela el asistente después de crear la clave.
@@ -18,8 +24,8 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
    - Guarda una copia de seguridad del `.jks` y de las contraseñas: sin ellas no se puede actualizar TV-Os sin desinstalarlo.
    - Sin `keystore.properties` se firma con la clave de depuración, como antes.
 4. **Build › Build App Bundle(s) / APK(s) › Build APK(s)**.
-   El APK queda en `app/build/outputs/apk/release/app-release.apk`.
-5. Instálalo con el kit ADB: `tools/adb-kit/install.ps1` (Windows) o `install.sh` (Linux/macOS).
+   El APK queda en `app/build/outputs/apk/mitv/release/app-mitv-release.apk` (o `kalley/release/app-kalley-release.apk`).
+5. Instálalo con el kit ADB: `tools/adb-kit/install.ps1` (Windows) o `install.sh` (Linux/macOS); para el Kalley, los de `tools/adb-kit/kalley/`.
 
 ## Estructura
 ```text

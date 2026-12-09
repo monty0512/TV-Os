@@ -1,9 +1,14 @@
 # Funciones compartidas por los scripts del kit ADB (bash).
 ADB="${ADB:-adb}"
-TVOS_PKG="com.jhonatan.tvos"
-TVOS_HOME="$TVOS_PKG/.MainActivity"
-BACKUP_HOME="com.jhonatan.milauncher/.MainActivity"
-TVOS_A11Y="$TVOS_PKG/$TVOS_PKG.system.TvOsAccessibilityService"
+# Variante MiTV por defecto; los scripts de kalley/ definen TVOS_PKG antes de cargar este archivo.
+TVOS_PKG="${TVOS_PKG:-com.jhonatan.tvos}"
+TVOS_NS="com.jhonatan.tvos"   # paquete de las clases (igual en todas las variantes)
+TVOS_HOME="$TVOS_PKG/$TVOS_NS.MainActivity"
+BACKUP_HOME="${BACKUP_HOME:-com.jhonatan.milauncher/.MainActivity}"
+TVOS_A11Y="$TVOS_PKG/$TVOS_NS.system.TvOsAccessibilityService"
+
+# El Inicio actual es TV-Os (resolve-activity puede abreviar la clase con ".").
+is_tvos_home() { [ "$1" = "$TVOS_HOME" ] || [ "$1" = "$TVOS_PKG/.MainActivity" ]; }
 
 connect_tv() {
   local target="${1:-}"

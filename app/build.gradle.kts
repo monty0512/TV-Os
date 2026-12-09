@@ -19,6 +19,31 @@ android {
         resourceConfigurations += listOf("es", "en")
     }
 
+    // Una variante por televisor. Cada una es un APK aparte (Build Variant: mitvRelease o kalleyRelease).
+    flavorDimensions += "device"
+    productFlavors {
+        // Xiaomi MiTV-MOOQ0 (Android 10): la v1.0.0 verificada. Mismo applicationId de siempre.
+        create("mitv") {
+            dimension = "device"
+            buildConfigField("String", "DEVICE", "\"mitv\"")
+            // Pantalla de imagen del MiTV (encontrada con dumpsys).
+            buildConfigField("String", "PICTURE_SETTINGS_ACTION", "\"com.mitv.settings.PICTURE_SETTINGS\"")
+            // El Inicio del sistema ya es TV-Os: la pulsación corta usa la acción global de Inicio.
+            buildConfigField("boolean", "HOME_KEY_OPENS_TVOS", "false")
+        }
+        // Kalley con Google TV. Pendiente del diagnóstico en la TV real (modelo, RAM, acciones del fabricante).
+        create("kalley") {
+            dimension = "device"
+            applicationIdSuffix = ".kalley"
+            versionNameSuffix = "-kalley"
+            buildConfigField("String", "DEVICE", "\"kalley\"")
+            // Sin acción de imagen conocida: abre los Ajustes generales.
+            buildConfigField("String", "PICTURE_SETTINGS_ACTION", "\"\"")
+            // Google TV devuelve Inicio a su propio launcher: la pulsación corta abre TV-Os directamente.
+            buildConfigField("boolean", "HOME_KEY_OPENS_TVOS", "true")
+        }
+    }
+
     // Clave propia (v1.0): keystore.properties en la raíz del repositorio, fuera de git.
     // Sin ese archivo se firma con la clave de depuración de Android Studio, como hasta la v0.4.
     val keystoreFile = rootProject.file("keystore.properties")
@@ -53,6 +78,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

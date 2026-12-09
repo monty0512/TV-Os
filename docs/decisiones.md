@@ -117,3 +117,12 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Firma | Clave propia con `keystore.properties` (fuera de git). Sin él, clave de depuración. El primer cambio de clave obliga a desinstalar: se pierden perfiles y fotos; `install` lo detecta y pide confirmación |
 | Instalación | `install` pregunta al final si aplica la limpieza |
 | Actualizar | Extraer cada ZIP en una carpeta nueva y copiar `tools/adb-kit/reports` (respaldos de la limpieza) |
+
+## Variante Kalley (Google TV)
+| Tema | Decisión |
+|---|---|
+| Forma | Variante de Gradle aparte (`kalley`, paquete `com.jhonatan.tvos.kalley`); la `mitv` conserva su paquete y se actualiza igual que antes |
+| Diferencias en el código | `BuildConfig.PICTURE_SETTINGS_ACTION` (vacía en Kalley → Ajustes generales) y `BuildConfig.HOME_KEY_OPENS_TVOS` (Inicio corto abre TV-Os por accesibilidad) |
+| Launcher de Google TV | No se desactiva: `set-home-activity` + accesibilidad, reversible con `kalley/restore-home` (que restablece el Inicio guardado al instalar) |
+| Limpieza | Pendiente del diagnóstico del Kalley |
+| Estado | Sin verificar en la TV; modelo y RAM desconocidos hasta el diagnóstico |

@@ -1,6 +1,6 @@
 # Kit ADB de TV-Os
 
-Scripts para preparar la TV desde un PC.
+Scripts para preparar la TV desde un PC. Los de esta carpeta son para la variante **MiTV**; para el Kalley con Google TV, ver [`kalley/`](kalley/README.md).
 
 ## Requisitos
 1. [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) (`adb`) en el PATH.
@@ -68,7 +68,8 @@ Objetivo: **menos de 70 MB PSS** con el Inicio en pantalla. El script también m
 | `memory.*` | Mide la memoria de TV-Os |
 | `launch-time.*` | Mide cuánto tarda en abrir Netflix y Disney+ desde cero |
 | `logs.*` | Registra teclas del mando y aperturas de apps para diagnosticar fallos |
-| `common.*` | Funciones compartidas |
+| `common.*` | Funciones compartidas (`TVOS_PKG` elige la variante; por defecto MiTV) |
+| `kalley/` | Instalar y volver al Inicio de Google TV en el Kalley |
 | `cleanup.*` | Limpieza: desactiva apps, restringe el arranque automático y acelera animaciones |
 | `cleanup-restore.*` | Deshace la limpieza desde el respaldo guardado |
 | `debloat-list.txt` | Apps que se desactivan |

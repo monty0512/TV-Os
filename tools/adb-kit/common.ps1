@@ -1,9 +1,14 @@
 ﻿# Funciones compartidas por los scripts del kit ADB (PowerShell).
 $script:Adb = if ($env:ADB) { $env:ADB } else { "adb" }
-$script:TvosPkg = "com.jhonatan.tvos"
-$script:TvosHome = "com.jhonatan.tvos/.MainActivity"
-$script:BackupHome = "com.jhonatan.milauncher/.MainActivity"
-$script:TvosA11y = "com.jhonatan.tvos/com.jhonatan.tvos.system.TvOsAccessibilityService"
+# Variante MiTV por defecto; los scripts de kalley\ definen $TvosPkg antes de cargar este archivo.
+if (-not $script:TvosPkg) { $script:TvosPkg = "com.jhonatan.tvos" }
+$script:TvosNs = "com.jhonatan.tvos"   # paquete de las clases (igual en todas las variantes)
+$script:TvosHome = "$script:TvosPkg/$script:TvosNs.MainActivity"
+if (-not $script:BackupHome) { $script:BackupHome = "com.jhonatan.milauncher/.MainActivity" }
+$script:TvosA11y = "$script:TvosPkg/$script:TvosNs.system.TvOsAccessibilityService"
+
+# El Inicio actual es TV-Os (resolve-activity puede abreviar la clase con ".").
+function Test-TvosHome([string]$Home_) { return ($Home_ -eq $script:TvosHome -or $Home_ -eq "$script:TvosPkg/.MainActivity") }
 $script:AdbArgs = @()
 
 function Connect-Tv([string]$Target) {

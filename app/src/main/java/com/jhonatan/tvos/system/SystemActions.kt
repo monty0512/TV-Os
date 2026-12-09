@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.provider.Settings
+import com.jhonatan.tvos.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -165,13 +166,12 @@ object SystemSettings {
 
     /**
      * Ajustes de imagen: Android TV no tiene un atajo estándar (ACTION_DISPLAY_SETTINGS abre la Wi-Fi en el MiTV).
-     * Se usa la acción propia de Xiaomi (encontrada con dumpsys) y, si no existe, los Ajustes generales.
+     * Se usa la acción propia del fabricante de cada variante (MiTV: com.mitv.settings.PICTURE_SETTINGS,
+     * encontrada con dumpsys) y, si no hay o no existe, los Ajustes generales.
      */
     fun openPicture(context: Context) =
-        open(context, XIAOMI_PICTURE_SETTINGS) || openSettings(context)
-
-    /** Pantalla de imagen del MiTV (com.android.tv.settings/.partnercustomizer.picture.PictureActivity). */
-    private const val XIAOMI_PICTURE_SETTINGS = "com.mitv.settings.PICTURE_SETTINGS"
+        (BuildConfig.PICTURE_SETTINGS_ACTION.isNotEmpty() && open(context, BuildConfig.PICTURE_SETTINGS_ACTION)) ||
+            openSettings(context)
 
     fun openSettings(context: Context) = open(context, Settings.ACTION_SETTINGS)
 

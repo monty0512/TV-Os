@@ -126,7 +126,7 @@ Add ("  transition_animation_scale: " + (One "settings get global transition_ani
 Add ("  animator_duration_scale:    " + (One "settings get global animator_duration_scale"))
 
 Section "Paquetes de Xiaomi / PatchWall / fabricante (candidatos a limpieza)"
-$vendor = @($All | Where-Object { $_ -match "(?i)xiaomi|mitv|miui|patchwall|\.mi\.|duokan|mstar|mediatek|cvte|com\.android\.tv\." } | Sort-Object)
+$vendor = @($All | Where-Object { $_ -match "(?i)xiaomi|mitv|miui|patchwall|\.mi\.|duokan|mstar|mediatek|cvte|kalley|realtek|amlogic|tungsten|launcherx|com\.android\.tv\." } | Sort-Object)
 if ($vendor.Count -gt 0) { $vendor | ForEach-Object { Add "  $_" } } else { Add "  (ninguno)" }
 
 Section "Resumen de paquetes"

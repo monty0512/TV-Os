@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.jhonatan.tvos.BuildConfig
 import com.jhonatan.tvos.MainActivity
 
 /**
@@ -65,7 +66,10 @@ class TvOsAccessibilityService : AccessibilityService() {
             KeyEvent.ACTION_UP -> {
                 handler.removeCallbacks(homeLongPress)
                 // Pulsación corta: Inicio normal. Si la acción fallara, se abre el Inicio con un intent.
-                if (!homeLongFired && !performGlobalAction(GLOBAL_ACTION_HOME)) {
+                // En Google TV (variante kalley) el Inicio del sistema vuelve a su launcher: se abre TV-Os directamente.
+                if (!homeLongFired && BuildConfig.HOME_KEY_OPENS_TVOS) {
+                    openHome()
+                } else if (!homeLongFired && !performGlobalAction(GLOBAL_ACTION_HOME)) {
                     runCatching {
                         startActivity(
                             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -77,6 +81,17 @@ class TvOsAccessibilityService : AccessibilityService() {
             }
         }
         return true
+    }
+
+    private fun openHome() {
+        runCatching {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .setAction(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+            )
+        }
     }
 
     private fun openControlCenter() {

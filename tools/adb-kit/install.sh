@@ -7,13 +7,13 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 
 APK="${2:-}"
 if [ -z "$APK" ]; then
-  for c in "$DIR/../../app/build/outputs/apk/release/app-release.apk" \
-           "$DIR/../../app/build/outputs/apk/debug/app-debug.apk"; do
+  for c in "$DIR/../../app/build/outputs/apk/mitv/release/app-mitv-release.apk" \
+           "$DIR/../../app/build/outputs/apk/mitv/debug/app-mitv-debug.apk"; do
     [ -f "$c" ] && { APK="$c"; break; }
   done
 fi
 if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-  echo "ERROR: no se encontró el APK. Compílalo en Android Studio (Build > Build APK(s))"
+  echo "ERROR: no se encontró el APK. Compílalo en Android Studio (variante mitvRelease, Build > Build APK(s))"
   echo "       o indica la ruta: ./install.sh 192.168.1.50 ruta/al/app.apk"
   exit 1
 fi
@@ -48,7 +48,7 @@ echo "Versión instalada: $(sh_ dumpsys package "$TVOS_PKG" | grep -m1 versionNa
 echo "Poniendo TV-Os como Inicio…"
 sh_ cmd package set-home-activity "$TVOS_HOME"
 NOW="$(current_home)"
-if [ "$NOW" = "$TVOS_HOME" ] || [ "$NOW" = "$TVOS_PKG/$TVOS_PKG.MainActivity" ]; then
+if is_tvos_home "$NOW"; then
   echo "OK: Inicio = $NOW"
 else
   echo "AVISO: el Inicio sigue siendo '$NOW'. Pulsa Inicio en el mando y elige TV-Os con 'Siempre'."

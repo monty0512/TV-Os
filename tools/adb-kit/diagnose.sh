@@ -126,7 +126,7 @@ DISABLED_PKGS="$(sh_ pm list packages -d)"
   echo "  animator_duration_scale:    $(sh_ settings get global animator_duration_scale)"
 
   section "Paquetes de Xiaomi / PatchWall / fabricante (candidatos a limpieza)"
-  VENDOR_PKGS="$(grep -iE 'xiaomi|mitv|miui|patchwall|\.mi\.|duokan|mstar|mediatek|cvte|com\.android\.tv\.' <<<"$ALL_PKGS")"
+  VENDOR_PKGS="$(grep -iE 'xiaomi|mitv|miui|patchwall|\.mi\.|duokan|mstar|mediatek|cvte|kalley|realtek|amlogic|tungsten|launcherx|com\.android\.tv\.' <<<"$ALL_PKGS")"
   if [ -n "$VENDOR_PKGS" ]; then sed 's/^package:/  /' <<<"$VENDOR_PKGS" | sort; else echo "  (ninguno)"; fi
 
   section "Resumen de paquetes"

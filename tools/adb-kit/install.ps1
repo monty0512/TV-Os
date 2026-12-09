@@ -5,13 +5,13 @@ param([string]$Target = "", [string]$Apk = "")
 
 if ($Apk -eq "") {
     $root = Join-Path $PSScriptRoot "..\..\app\build\outputs\apk"
-    foreach ($c in @("release\app-release.apk", "debug\app-debug.apk")) {
+    foreach ($c in @("mitv\release\app-mitv-release.apk", "mitv\debug\app-mitv-debug.apk")) {
         $p = Join-Path $root $c
         if (Test-Path $p) { $Apk = (Resolve-Path $p).Path; break }
     }
 }
 if ($Apk -eq "" -or -not (Test-Path $Apk)) {
-    Write-Host "ERROR: no se encontró el APK. Compílalo en Android Studio (Build > Build APK(s))"
+    Write-Host "ERROR: no se encontró el APK. Compílalo en Android Studio (variante mitvRelease, Build > Build APK(s))"
     Write-Host "       o indica la ruta: .\install.ps1 192.168.1.50 C:\ruta\app.apk"
     exit 1
 }
@@ -49,7 +49,7 @@ Write-Host ("Versión instalada: " + ($ver -replace ".*versionName=", ""))
 Write-Host "Poniendo TV-Os como Inicio…"
 Sh "cmd package set-home-activity $script:TvosHome" | Out-Null
 $now = Get-CurrentHome
-if ($now -eq $script:TvosHome -or $now -eq "$script:TvosPkg/$script:TvosPkg.MainActivity") {
+if (Test-TvosHome $now) {
     Write-Host "OK: Inicio = $now"
 } else {
     Write-Host "AVISO: el Inicio sigue siendo '$now'. Pulsa Inicio en el mando y elige TV-Os con 'Siempre'."
