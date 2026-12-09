@@ -2,7 +2,25 @@
 
 Variante de TV-Os para televisores Kalley con Google TV. Es un APK aparte (`com.jhonatan.tvos.kalley`) que no reemplaza ni afecta a la variante del MiTV.
 
-> **Estado:** sin verificar en la TV. El modelo, la RAM, las teclas del mando y las acciones del fabricante se confirman con el diagnóstico (paso 1).
+> **Estado:** diagnóstico hecho (2026-12-08); instalación sin verificar.
+
+## Dispositivo (diagnóstico)
+| Dato | Valor | Impacto |
+|---|---|---|
+| Modelo | Kalley `R4G` (nombre interno `R4_GTV`) | — |
+| Android | **14 (API 34)**, parche 2025-05-05 | `targetSdk 34` coincide; aplican los cambios de Android 14 |
+| SoC / ABI | Realtek `rtd2851m`, 4 núcleos, **solo 32 bits** (`armeabi-v7a`) | Igual que el MiTV: sin código nativo |
+| RAM | 2 GB, ~480 MB libres, swap a medias, sin `low_ram` | Presupuesto de memoria igual de estricto que en el MiTV |
+| Almacenamiento | 812 MB libres en `/data` (88 % usado) | Justo; el APK es pequeño |
+| Pantalla | 1920×1080, densidad 320 | Igual que el MiTV |
+| Inicio actual | `com.google.android.apps.tv.launcherx/.home.HomeActivity` (129 MB PSS) | TV-Os lo reemplaza sin desactivarlo |
+| Otros HOME | `com.google.android.tungsten.setupwraith/.RecoveryActivity`, `com.android.tv.settings/.system.FallbackHome` | Respaldo del sistema |
+| Salvapantallas | `com.google.android.apps.tv.dreamx/.service.Backdrop` | Se mantiene |
+| `READ_TV_LISTINGS` | `prot=dangerous` | Se concede por ADB |
+| Fabricante | Paquetes `com.realtek.*`, `com.apps.*`, `com.mk.*` | Base para la lista de limpieza |
+
+## Limitaciones conocidas en Android 14
+- **Liberar memoria** del Centro de control no cierra otras apps: desde Android 14 `killBackgroundProcesses()` solo afecta a la propia app. El botón seguirá mostrando la memoria libre.
 
 ## 1. Diagnóstico (solo lectura)
 Usa el mismo script del kit desde la carpeta superior:

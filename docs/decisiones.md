@@ -125,4 +125,6 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Diferencias en el código | `BuildConfig.PICTURE_SETTINGS_ACTION` (vacía en Kalley → Ajustes generales) y `BuildConfig.HOME_KEY_OPENS_TVOS` (Inicio corto abre TV-Os por accesibilidad) |
 | Launcher de Google TV | No se desactiva: `set-home-activity` + accesibilidad, reversible con `kalley/restore-home` (que restablece el Inicio guardado al instalar) |
 | Limpieza | Pendiente del diagnóstico del Kalley |
-| Estado | Sin verificar en la TV; modelo y RAM desconocidos hasta el diagnóstico |
+| Dispositivo | Kalley `R4G` (`R4_GTV`), Android 14, Realtek rtd2851m 32 bits, 2 GB RAM (~480 MB libres). Detalle en `tools/adb-kit/kalley/README.md` |
+| Liberar memoria | No funciona con otras apps en Android 14 (`killBackgroundProcesses` solo afecta a la propia app) |
+| Estado | Diagnóstico hecho; instalación sin verificar |
