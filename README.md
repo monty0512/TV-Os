@@ -12,7 +12,9 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
-**v1.1.0 (sin probar aún en una TV):** diseño de Phone Deck (Inicio, Apps, Escenas y Ajustes con las secciones abajo), iconos cuadrados, escenas Día/Tarde/Noche y enlace con la app TV Deck del móvil.
+**v1.2.0 (sin probar aún en una TV):** puntero que se mueve desde el móvil, cerrar una app desde el móvil, sin apps técnicas del fabricante e iconos antiguos sin marco blanco.
+
+**v1.1.0:** diseño de Phone Deck (Inicio, Apps, Escenas y Ajustes con las secciones abajo), iconos cuadrados, escenas Día/Tarde/Noche y enlace con la app TV Deck del móvil.
 
 **v1.0.0:** Inicio con carrusel por app y cajón de apps, ordenar/ocultar, apariencia, perfiles con fondo y foto desde el móvil, bienvenida, Centro de control (mantener ≡ o SET), clima con ciudad automática o manual, y kit ADB de instalación y limpieza reversible.
 

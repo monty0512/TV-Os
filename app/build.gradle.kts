@@ -14,8 +14,8 @@ android {
         applicationId = "com.jhonatan.tvos"
         minSdk = 29 // Android 10: MiTV-MOOQ0
         targetSdk = 34
-        versionCode = 21
-        versionName = "1.1.0"
+        versionCode = 22
+        versionName = "1.2.0"
         resourceConfigurations += listOf("es", "en")
     }
 
@@ -82,6 +82,8 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "2g"
+                // Cada clase en su proceso: los perfiles guardados no pasan de una prueba a otra.
+                it.setForkEvery(1)
                 // Robolectric baja Android de aquí; se puede cambiar con -Probolectric.repo=…
                 providers.gradleProperty("robolectric.repo").orNull?.let { url -> it.systemProperty("robolectric.dependency.repo.url", url) }
             }

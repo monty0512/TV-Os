@@ -22,6 +22,7 @@ import com.jhonatan.tvos.data.TvContentRepository
 import com.jhonatan.tvos.system.Inputs
 import com.jhonatan.tvos.system.Power
 import com.jhonatan.tvos.system.SleepTimer
+import com.jhonatan.tvos.system.TvOsAccessibilityService
 import com.jhonatan.tvos.system.Volume
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,14 +57,14 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
             .put("miPerfilActivo", active != null && active.id == phone.profileId)
             .put("enInicio", MainActivity.isVisible)
             .put("apps", appsVersion(launchable()))
-            .put("puede", JSONObject().put("apagar", Power.isAvailable(context)).put("viendo", content.hasPermission()))
+            .put("puede", JSONObject().put("apagar", Power.isAvailable(context)).put("puntero", Power.isAvailable(context)).put("cerrar", Power.isAvailable(context)).put("viendo", content.hasPermission()))
     }
 
     private fun launchable(): List<ResolveInfo> {
         val seen = HashSet<String>()
         return listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)
             .flatMap { pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0) }
-            .filter { it.activityInfo.packageName != context.packageName && seen.add(it.activityInfo.packageName) }
+            .filter { it.activityInfo.packageName != context.packageName && seen.add(it.activityInfo.packageName) && !AppRepository.isTechnical(pm, it) }
     }
 
     private fun updated(packageName: String): Long =
@@ -182,6 +183,12 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
     }
 
     override fun powerOff() = Power.turnOff(context)
+
+    override fun pointer(x: Int, y: Int, wheel: Int, click: Boolean): String? = TvOsAccessibilityService.pointer { p ->
+        if (p.move(x, y) && p.scroll(wheel)) { if (click) p.click() else "" } else null
+    }
+
+    override fun closeApp(packageName: String) = isListed(packageName) && TvOsAccessibilityService.close(packageName)
 
     private companion object {
         val SCENES = linkedMapOf("dia" to SceneId.DAY, "tarde" to SceneId.AFTERNOON, "noche" to SceneId.NIGHT)

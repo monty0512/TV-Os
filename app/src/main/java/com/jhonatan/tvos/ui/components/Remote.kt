@@ -21,7 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -38,7 +41,7 @@ private val SELECT_KEYS = setOf(
 
 /**
  * Elemento enfocable con el mando: OK = clic, mantener OK = pulsación larga.
- * También responde a ratón/táctil (útil con AnyDesk).
+ * También responde a ratón/táctil: el puntero del móvil enfoca lo que tiene debajo.
  */
 fun Modifier.remoteClickable(
     onClick: () -> Unit,
@@ -47,7 +50,9 @@ fun Modifier.remoteClickable(
 ): Modifier = composed {
     // [0] = se vio ACTION_DOWN aquí, [1] = ya se disparó la pulsación larga
     val state = remember { BooleanArray(2) }
+    val self = remember { FocusRequester() }
     this
+        .focusRequester(self)
         .onFocusChanged { onFocus(it.isFocused) }
         .focusable()
         .onPreviewKeyEvent { event ->
@@ -70,6 +75,11 @@ fun Modifier.remoteClickable(
                     true
                 }
                 else -> false
+            }
+        }
+        .pointerInput(self) {
+            awaitPointerEventScope {
+                while (true) if (awaitPointerEvent().type == PointerEventType.Enter) runCatching { self.requestFocus() }
             }
         }
         .pointerInput(onClick, onLongClick) {

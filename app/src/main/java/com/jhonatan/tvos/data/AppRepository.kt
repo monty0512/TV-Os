@@ -40,7 +40,7 @@ class AppRepository(private val context: Context) {
         )
         val seen = HashSet<String>()
         (leanback + launcher)
-            .filter { it.activityInfo.packageName != context.packageName && seen.add(it.activityInfo.packageName) }
+            .filter { it.activityInfo.packageName != context.packageName && seen.add(it.activityInfo.packageName) && !isTechnical(pm, it) }
             .mapNotNull { runCatching { build(it) }.getOrNull() }
             .sortedBy { it.label.lowercase() }
     }
@@ -85,9 +85,21 @@ class AppRepository(private val context: Context) {
         return Color((r / total).toInt(), (g / total).toInt(), (b / total).toInt())
     }
 
-    private companion object {
+    companion object {
+        /** com.mstar.netplayer…: un nombre de paquete en vez de un nombre de app. */
+        private val RAW_NAME = Regex("[a-z][a-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*){2,}")
+        private val TECHNICAL = listOf("com.mstar.", "com.mediatek.", "com.realtek.")
+
+        /** Herramientas del fabricante que vienen con la TV y no son para el usuario. Nunca oculta algo que él instaló. */
+        fun isTechnical(pm: PackageManager, r: ResolveInfo): Boolean {
+            val app = r.activityInfo
+            if (app.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM == 0) return false
+            val label = r.loadLabel(pm).toString()
+            return TECHNICAL.any(app.packageName::startsWith) || RAW_NAME.matches(label) || label.startsWith("Disclaimer C")
+        }
+
         /** 84 dp a 1080p, el tamaño más grande de Apariencia. */
-        const val ICON_PX = 168
+        private const val ICON_PX = 168
     }
 }
 

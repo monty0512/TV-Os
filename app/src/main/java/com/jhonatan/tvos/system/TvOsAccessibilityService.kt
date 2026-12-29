@@ -1,6 +1,7 @@
 package com.jhonatan.tvos.system
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityManager
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -19,13 +20,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import com.jhonatan.tvos.link.TvDeckLink
 
 /**
  * Servicio de accesibilidad mínimo:
  * - Mantener ≡ o pulsar SET → Centro de control, desde cualquier app (ver [onKeyEvent]).
  * - Apagar pantalla (botón Apagar y temporizador), porque Xiaomi bloquea el administrador de dispositivo.
- * No lee el contenido de la pantalla.
+ * - Puntero del móvil (ver [TvPointer]). Solo al pulsar o desplazar con él busca qué elemento hay debajo;
+ *   no lee textos ni guarda ni envía nada de la pantalla.
  */
 class TvOsAccessibilityService : AccessibilityService() {
 
@@ -46,11 +50,15 @@ class TvOsAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(homeLongPress)
+        pointer?.hide()
+        pointer = null
         if (instance === this) instance = null
         scope.cancel()
         showFilter(0)
         super.onDestroy()
     }
+
+    private var pointer: TvPointer? = null
 
     private val scope = MainScope()
     private var filterJob: Job? = null
@@ -138,6 +146,14 @@ class TvOsAccessibilityService : AccessibilityService() {
         return true
     }
 
+    /** Vuelve al Inicio y, cuando la app ya no se ve, la cierra. */
+    private fun goHomeAndClose(packageName: String) {
+        openHome()
+        // Android solo deja cerrar apps en segundo plano. El segundo intento cubre a las que tardan en salir.
+        val am = getSystemService(ActivityManager::class.java) ?: return
+        for (delay in CLOSE_AFTER_MS) handler.postDelayed({ if (MainActivity.isVisible) runCatching { am.killBackgroundProcesses(packageName) } }, delay)
+    }
+
     private fun openHome() {
         runCatching {
             startActivity(
@@ -173,6 +189,22 @@ class TvOsAccessibilityService : AccessibilityService() {
         private var instance: TvOsAccessibilityService? = null
 
         val isRunning: Boolean get() = instance != null
+
+        private val CLOSE_AFTER_MS = longArrayOf(1_500L, 4_000L)
+        private const val MAIN_WAIT_MS = 1_500L
+
+        /** Ejecuta [what] en el hilo principal del servicio y espera el resultado. Se llama desde el enlace con el móvil. */
+        private fun <T> onMain(what: (TvOsAccessibilityService) -> T): T? {
+            val service = instance ?: return null
+            val done = CompletableFuture<T?>()
+            service.handler.post { done.complete(runCatching { what(service) }.onFailure { Log.w(TAG, "puntero: ${it.javaClass.simpleName} ${it.message}") }.getOrNull()) }
+            return runCatching { done.get(MAIN_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull()
+        }
+
+        /** Usa el puntero del móvil; null si el servicio está apagado o falló. */
+        fun <T> pointer(what: (TvPointer) -> T): T? = onMain { s -> what(s.pointer ?: TvPointer(s).also { s.pointer = it }) }
+
+        fun close(packageName: String): Boolean = onMain { it.goHomeAndClose(packageName); true } ?: false
 
         /** Apaga la pantalla como el botón de encendido (Android 9+). */
         fun lockScreen(): Boolean =

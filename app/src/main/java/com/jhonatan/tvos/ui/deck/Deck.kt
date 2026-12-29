@@ -28,6 +28,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -141,8 +142,8 @@ private fun Dock(active: Section, onSection: (Section) -> Unit) {
     val around = { offset: Int -> all[(i + offset + all.size) % all.size] }
     val center = remember { FocusRequester() }
     Row(
-        // Al bajar desde el contenido, el foco llega siempre a la sección activa.
-        Modifier.fillMaxWidth().height(40.dp).focusProperties { enter = { center } }.focusGroup(),
+        // Al bajar desde el contenido, el foco llega siempre a la sección activa. El puntero va directo a la que señala.
+        Modifier.fillMaxWidth().height(40.dp).focusProperties { enter = { if (it == FocusDirection.Down) center else FocusRequester.Default } }.focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {

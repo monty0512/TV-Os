@@ -27,6 +27,10 @@ interface LinkHost {
     fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?): Boolean
     fun useProfile(id: String): Boolean
     fun powerOff(): Boolean
+    /** Mueve el puntero, luego desplaza y al final pulsa. Devuelve la vía del clic ("" si no se pidió) o null si no se pudo. */
+    fun pointer(x: Int, y: Int, wheel: Int, click: Boolean): String?
+    /** Vuelve al Inicio y cierra la app. */
+    fun closeApp(packageName: String): Boolean
 }
 
 /** Rutas del enlace. Todo, menos el saludo y la vinculación, exige la clave del móvil. */
@@ -54,6 +58,8 @@ class LinkApi(
             "/v1/perfiles" -> get(r) { LinkResponse.json(JSONObject().put("perfiles", host.profiles()).put("mio", phone.profileId ?: JSONObject.NULL)) }
             "/v1/escenas" -> get(r) { LinkResponse.json(host.scenes()) }
             "/v1/escena" -> post(r) { scene(r.json) }
+            "/v1/puntero" -> post(r) { pointer(r.json) }
+            "/v1/cerrar" -> post(r) { done(host.closeApp(r.json.getString("paquete"))) }
             "/v1/abrir" -> post(r) { open(r.json) }
             "/v1/volumen" -> post(r) { volume(r.json) }
             "/v1/temporizador" -> post(r) {
@@ -104,6 +110,13 @@ class LinkApi(
         return done(host.setScene(o.getString("id"), percent("brillo"), percent("calidez"), percent("volumen")))
     }
 
+    private fun pointer(o: JSONObject): LinkResponse {
+        fun number(key: String, limit: Int) = if (o.has(key)) o.getInt(key).coerceIn(-limit, limit) else 0
+        val click = o.optBoolean("clic")
+        val via = host.pointer(number("x", 1920), number("y", 1920), number("rueda", 10), click) ?: return done(false)
+        return if (click) LinkResponse.json(JSONObject().put("ok", true).put("via", via)) else LinkResponse.ok()
+    }
+
     private fun volume(o: JSONObject): LinkResponse {
         if (!o.has("nivel") && !o.has("silencio")) return LinkResponse.error(400, "peticion")
         val level = !o.has("nivel") || host.setVolume(o.getInt("nivel"))
@@ -120,6 +133,6 @@ class LinkApi(
         const val MAX_SLEEP = 240
 
         /** Sube cuando cambia el contrato (enlace-tv.md). */
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }

@@ -45,6 +45,8 @@ class LinkTest {
         override fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?) = (id == "tarde").also { calls += "escena $id $brightness $warmth $volume" }
         override fun useProfile(id: String) = id == "p1"
         override fun powerOff() = false
+        override fun pointer(x: Int, y: Int, wheel: Int, click: Boolean) = (if (click) "tvos" else "").also { calls += "puntero $x $y $wheel $click" }
+        override fun closeApp(packageName: String) = packageName == "com.uno"
     }
 
     private val file = File.createTempFile("tvdeck", ".p12").apply { delete() }
@@ -103,6 +105,17 @@ class LinkTest {
         assertFalse("la clave no se guarda", saved!!.contains(key.substringAfter('.')))
     }
 
+    @Test fun punteroYCerrar() {
+        val key = link()
+        assertEquals("""{"ok":true}""", String(call("POST", "/v1/puntero", key, """{"x":12,"y":-4}""").second))
+        assertEquals("tvos", JSONObject(String(call("POST", "/v1/puntero", key, """{"x":9999,"rueda":1,"clic":true}""").second)).getString("via"))
+        assertEquals(listOf("puntero 12 -4 0 false", "puntero 1920 0 1 true"), tv.calls.toList())
+        assertEquals(400, call("POST", "/v1/puntero", key, """{"x":"a"}""").first)
+        assertEquals(200, call("POST", "/v1/cerrar", key, """{"paquete":"com.uno"}""").first)
+        assertEquals(409, call("POST", "/v1/cerrar", key, """{"paquete":"com.otra"}""").first)
+        assertEquals(400, call("POST", "/v1/cerrar", key, "{}").first)
+    }
+
     @Test fun sinClaveNoEntra() {
         assertEquals(200, call("GET", "/v1/hola").first)
         val key = link()
@@ -110,7 +123,7 @@ class LinkTest {
             assertEquals(it, 401, call("GET", "/v1/$it").first)
             assertEquals(it, 401, call("GET", "/v1/$it", key + "x").first)
         }
-        listOf("abrir", "volumen", "temporizador", "perfil", "escena", "apagar", "olvidar").forEach { assertEquals(it, 401, call("POST", "/v1/$it", body = "{}").first) }
+        listOf("abrir", "volumen", "temporizador", "perfil", "escena", "puntero", "cerrar", "apagar", "olvidar").forEach { assertEquals(it, 401, call("POST", "/v1/$it", body = "{}").first) }
         assertTrue(tv.calls.isEmpty())
     }
 

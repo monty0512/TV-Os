@@ -54,6 +54,16 @@ class MainActivity : ComponentActivity() {
         isVisible = true
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = this
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (resumed === this) resumed = null
+    }
+
     override fun onStop() {
         super.onStop()
         foreground = false
@@ -85,6 +95,11 @@ class MainActivity : ComponentActivity() {
         const val ACTION_SECTION = "com.jhonatan.tvos.SECTION"
         const val EXTRA_SECTION = "section"
         const val EXTRA_TOGGLE = "toggle"
+
+        private var resumed: MainActivity? = null
+
+        /** TV-Os si es lo que recibe las teclas ahora mismo; null si hay otra app o ventana encima. Solo en el hilo principal. */
+        fun onTop(): MainActivity? = resumed?.takeIf { it.hasWindowFocus() }
 
         /** true mientras TV-Os está en pantalla (lo consulta el servicio de accesibilidad). */
         @Volatile

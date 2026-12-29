@@ -158,3 +158,15 @@ Sustituye al estilo Apple TV de la v1.0. Bocetos aprobados por el usuario.
 | Kira | Sin sección en la TV hasta que funcione en ella |
 | Pruebas | `DeckTest` maneja las pantallas con las flechas y deja capturas en `app/build/capturas`; `AppTest` arranca la app entera (Android 10 y 14 simulados). Si Maven Central falla: `-Probolectric.repo=<espejo>` |
 | Sin verificar en la TV real | Rendimiento de la capa de color sobre vídeo, memoria, entradas HDMI y enlace con el móvil |
+
+## Puntero del móvil (v1.2.0)
+| Tema | Decisión |
+|---|---|
+| Por qué | El mouse Bluetooth no se vinculó con el Xiaomi del usuario |
+| Dibujo | Ventana pequeña `TYPE_ACCESSIBILITY_OVERLAY` que se mueve, no una capa a pantalla completa: menos trabajo para la TV. Se oculta a los 5 s |
+| Clic | 1) en TV-Os, directo a su ventana; 2) en otras apps, `ACTION_CLICK` en el elemento más pequeño bajo el cursor; 3) toque con `dispatchGesture`. La respuesta dice la vía usada |
+| Límite | Varias TV ignoran `dispatchGesture` (https://github.com/virresh/matvt/issues/28). Las apps que dibujan su propia interfaz pueden no exponer elementos, y ahí solo queda el toque |
+| Privacidad | Exige `canRetrieveWindowContent`. Solo se consulta al pulsar o desplazar: posición y si es pulsable. No se leen textos ni se guarda ni envía nada |
+| Cerrar app | Volver al Inicio y `killBackgroundProcesses`. Android no deja cerrar la app que está en pantalla, y una con servicio activo puede seguir |
+| Subtítulos | Sin vía desde TV-Os: no puede enviar teclas a otras apps |
+| Apps técnicas | Se ocultan solo si venían con la TV y son de `com.mstar.`, `com.mediatek.`, `com.realtek.`, o su nombre es un nombre de paquete |

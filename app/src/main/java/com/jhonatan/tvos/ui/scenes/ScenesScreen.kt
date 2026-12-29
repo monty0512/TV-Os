@@ -3,6 +3,9 @@ package com.jhonatan.tvos.ui.scenes
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -156,6 +160,7 @@ private fun ColumnScope.SceneTile(id: SceneId, active: Boolean, modifier: Modifi
 private fun ColumnScope.Slider(title: String, note: String, value: Int, min: Int, max: Int, step: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
+    val change by rememberUpdatedState(onChange)
     Row(
         Modifier
             .fillMaxWidth()
@@ -184,7 +189,16 @@ private fun ColumnScope.Slider(title: String, note: String, value: Int, min: Int
             TvText(title, 16.sp, weight = FontWeight.SemiBold)
             TvText(note, 13.sp, color = t.fgMuted)
         }
-        Canvas(Modifier.weight(1f).height(22.dp)) {
+        Canvas(
+            Modifier.weight(1f).height(22.dp).pointerInput(min, max, step) {
+                // Con el puntero se pulsa directamente el valor.
+                detectTapGestures { at ->
+                    val radius = 11.dp.toPx()
+                    val part = ((at.x - radius) / (size.width - radius * 2)).coerceIn(0f, 1f)
+                    change((min + (part * (max - min) / step).roundToInt() * step).coerceIn(min, max))
+                }
+            },
+        ) {
             val bar = 8.dp.toPx()
             val radius = 11.dp.toPx()
             val at = radius + (size.width - radius * 2) * (value - min) / (max - min).coerceAtLeast(1)
