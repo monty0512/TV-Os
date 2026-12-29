@@ -54,6 +54,7 @@ import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.ShelfItem
 import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.WeatherNow
+import com.jhonatan.tvos.data.Zone
 import com.jhonatan.tvos.ui.components.AppFace
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.focusRing
@@ -111,7 +112,7 @@ fun HomeScreen(
     val spot = apps.rest.indexOfFirst { it.packageName == wanted }.let { r -> if (r >= 0) columns + r else bar.indexOfFirst { it.packageName == wanted }.coerceAtLeast(0) }
     val hiding = moving != null && apps.hidden.any { it.packageName == moving }
     val shut = !open && moving == null
-    val place = if (hiding) HIDE else if (shut && spot >= columns) minOf(spot % columns, bar.lastIndex).coerceAtLeast(0) else spot
+    val place = if (hiding) (if (move.zone == Zone.UNINSTALL) UNINSTALL else HIDE) else if (shut && spot >= columns) minOf(spot % columns, bar.lastIndex).coerceAtLeast(0) else spot
     val app = if (hiding) apps.hidden.first { it.packageName == moving } else if (place < columns) bar.getOrNull(place) else apps.rest.getOrNull(place - columns)
     val shown = remember(app, hero) { app?.let(hero) ?: Hero(emptyList(), false) }
     val items = shown.items
@@ -135,6 +136,15 @@ fun HomeScreen(
     LaunchedEffect(place, moving) {
         if (moving != null || wasMoving) cells.focus(place)
         wasMoving = moving != null
+    }
+    // Si la elegida ya no está (se desinstaló), la que quedó en su sitio.
+    val gone = moving == null && selected != null && bar.isNotEmpty() && (bar + apps.rest).none { it.packageName == selected }
+    LaunchedEffect(gone) {
+        if (!gone) return@LaunchedEffect
+        val to = if (open && cells.at >= columns && apps.rest.isNotEmpty()) minOf(cells.at, columns + apps.rest.lastIndex) else minOf(cells.at, bar.lastIndex)
+        onSelect((if (to >= columns) apps.rest[to - columns] else bar[to]).packageName)
+        withFrameNanos { }
+        cells.focus(to)
     }
     BackHandler(enabled = open && moving == null) {
         cells.focus(minOf(spot % columns, bar.lastIndex))
@@ -172,7 +182,7 @@ fun HomeScreen(
                     Spacer(Modifier.height(4.dp))
                     TvText(app.label, 40.sp, weight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(6.dp))
-                    TvText(stringResource(R.string.moving_hint), 16.sp, weight = FontWeight.Medium)
+                    TvText(stringResource(if (hiding && move.zone == Zone.UNINSTALL) R.string.moving_hint_uninstall else R.string.moving_hint), 16.sp, weight = FontWeight.Medium)
                 }
                 app == null -> Column(Modifier.padding(start = SidePadding, top = 42.dp).widthIn(max = 560.dp)) {
                     TvText(greeting(profile?.name.orEmpty()), 40.sp, weight = FontWeight.ExtraBold, maxLines = 2)

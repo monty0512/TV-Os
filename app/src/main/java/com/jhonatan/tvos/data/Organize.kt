@@ -3,19 +3,21 @@ package com.jhonatan.tvos.data
 /** Las apps de la caja del Inicio: favoritas (la barra) y las demás. Las ocultas solo se ven en Ajustes. */
 data class AppLayout(val favorites: List<String>, val rest: List<String>, val hidden: List<String>)
 
-enum class Zone { FAVORITES, REST, HIDDEN }
+/** Las filas de la caja y, debajo, los dos sitios donde soltar una app: para ocultarla y para desinstalarla. */
+enum class Zone { FAVORITES, REST, HIDDEN, UNINSTALL }
 
 /**
  * Una app tomada con el mando. [base] son las demás, sin ella; no cambia mientras se mueve, así Atrás no deja rastro.
- * Al soltarla en [Zone.HIDDEN] se oculta; ahí [index] es la columna por la que bajó.
+ * En las dos zonas de abajo [index] es la columna por la que bajó. Las que vienen con la TV no son [removable].
  */
-data class Moving(val app: String, val base: AppLayout, val zone: Zone, val index: Int, val columns: Int) {
+data class Moving(val app: String, val base: AppLayout, val zone: Zone, val index: Int, val columns: Int, val removable: Boolean = true) {
 
     /** Dónde queda todo si se suelta aquí. Con la barra llena, la última favorita baja con las demás. */
     val layout: AppLayout get() = when (zone) {
         Zone.FAVORITES -> (base.favorites.take(index) + app + base.favorites.drop(index)).let { base.copy(favorites = it.take(columns), rest = it.drop(columns) + base.rest) }
         Zone.REST -> base.copy(rest = base.rest.take(index) + app + base.rest.drop(index))
-        Zone.HIDDEN -> base.copy(hidden = base.hidden + app)
+        // Sin soltarla no pasa nada: solo sale de la caja mientras está ahí.
+        Zone.HIDDEN, Zone.UNINSTALL -> base.copy(hidden = base.hidden + app)
     }
 
     /** La app elegida al soltarla: ella misma o, si se oculta, la que tenía encima. */
@@ -24,14 +26,16 @@ data class Moving(val app: String, val base: AppLayout, val zone: Zone, val inde
     private fun last(z: Zone) = when (z) {
         Zone.FAVORITES -> minOf(base.favorites.size, columns - 1)
         Zone.REST -> base.rest.size
-        Zone.HIDDEN -> columns - 1
+        Zone.HIDDEN, Zone.UNINSTALL -> columns - 1
     }
 
     fun step(dx: Int, dy: Int): Moving {
         val end = last(zone)
-        if (dy == 0) return if (zone == Zone.HIDDEN) this else copy(index = (index + dx).coerceIn(0, end))
+        val below = zone == Zone.HIDDEN || zone == Zone.UNINSTALL
+        if (below && dy == 0) return copy(zone = if (dx > 0 && removable) Zone.UNINSTALL else if (dx < 0) Zone.HIDDEN else zone)
+        if (dy == 0) return copy(index = (index + dx).coerceIn(0, end))
         val column = index % columns
-        val next = Zone.entries.getOrNull(zone.ordinal + dy)
+        val next = if (below) Zone.REST.takeIf { dy < 0 } else Zone.entries.getOrNull(zone.ordinal + dy)
         return when {
             dy < 0 && index >= columns -> copy(index = index - columns)
             dy > 0 && index / columns < end / columns -> copy(index = minOf(index + columns, end))
@@ -42,9 +46,9 @@ data class Moving(val app: String, val base: AppLayout, val zone: Zone, val inde
     }
 
     companion object {
-        fun take(app: String, from: AppLayout, columns: Int): Moving? {
+        fun take(app: String, from: AppLayout, columns: Int, removable: Boolean = true): Moving? {
             val (zone, list) = listOf(Zone.FAVORITES to from.favorites, Zone.REST to from.rest, Zone.HIDDEN to from.hidden).firstOrNull { app in it.second } ?: return null
-            return Moving(app, AppLayout(from.favorites - app, from.rest - app, from.hidden - app), zone, list.indexOf(app), columns)
+            return Moving(app, AppLayout(from.favorites - app, from.rest - app, from.hidden - app), zone, list.indexOf(app), columns, removable)
         }
     }
 }

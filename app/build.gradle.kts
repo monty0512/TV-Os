@@ -14,8 +14,8 @@ android {
         applicationId = "com.jhonatan.tvos"
         minSdk = 29 // Android 10: MiTV-MOOQ0
         targetSdk = 34
-        versionCode = 28
-        versionName = "1.6.1"
+        versionCode = 29
+        versionName = "1.6.2"
         resourceConfigurations += listOf("es", "en")
     }
 

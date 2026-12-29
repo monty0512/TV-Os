@@ -317,6 +317,13 @@ fun TvOsRoot(
 
     fun drop() {
         val m = moving ?: return
+        if (m.zone == Zone.UNINSTALL) {
+            // No cambia nada hasta que se confirme en la ventana de Android; al borrarse, la lista se recarga sola.
+            moving = null
+            homeApp = m.app
+            repo.uninstall(m.app)
+            return
+        }
         val layout = m.layout
         // El sitio nuevo se ve ya; la app se suelta cuando quedó guardado.
         scope.launch {
@@ -328,7 +335,7 @@ fun TvOsRoot(
     }
 
     fun take(app: TvApp) {
-        moving = Moving.take(app.packageName, saved, settings.density.columns)
+        moving = Moving.take(app.packageName, saved, settings.density.columns, repo.canUninstall(app.packageName))
     }
 
     fun themeActions(forPerson: Boolean) = ThemeActions(
@@ -494,7 +501,7 @@ fun TvOsRoot(
 
                         else -> HomeScreen(
                             apps = drawer,
-                            move = MoveActions(moving?.app, ::take, { dx, dy -> moving = moving?.step(dx, dy) }, ::drop),
+                            move = MoveActions(moving?.app, moving?.zone, moving?.removable ?: true, ::take, { dx, dy -> moving = moving?.step(dx, dy) }, ::drop),
                             open = boxOpen,
                             onOpen = { boxOpen = it },
                             selected = homeApp,

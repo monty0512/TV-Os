@@ -158,8 +158,8 @@ class DeckTest {
             fun of(x: List<String>) = x.map { p -> installed.first { it.packageName == p } }
             val drawer = Drawer(of(l.favorites), of(l.rest), of(l.hidden), settings.density.columns)
             val visible = drawer.favorites + drawer.rest
-            fun take(app: TvApp) { moving = Moving.take(app.packageName, saved, settings.density.columns) }
-            fun drop() { val m = moving!!; settings = settings.with(m.layout); chosen = m.after; below = m.zone != Zone.FAVORITES; moving = null }
+            fun take(app: TvApp) { moving = Moving.take(app.packageName, saved, settings.density.columns, app.label != "Play Store") }
+            fun drop() { val m = moving!!; if (m.zone == Zone.UNINSTALL) { calls += "desinstalar ${m.app}"; chosen = m.app; moving = null; return }; settings = settings.with(m.layout); chosen = m.after; below = m.zone != Zone.FAVORITES; moving = null }
             CompositionLocalProvider(LocalTv provides tvColors(settings, 12, theme)) {
                 val home = section == Section.HOME
                 if (theme != null && !home) ThemeBackdrop(theme, null) else Backdrop(art)
@@ -181,7 +181,7 @@ class DeckTest {
                             SettingsActions({ calls += "ocultas" }, { calls += "editar ${it.name}" }, { calls += "nueva" }, { calls += "temas" }),
                         )
                         Section.HOME -> HomeScreen(
-                            drawer, MoveActions(moving?.app, ::take, { x, y -> moving = moving?.step(x, y) }, ::drop), below, { below = it },
+                            drawer, MoveActions(moving?.app, moving?.zone, moving?.removable ?: true, ::take, { x, y -> moving = moving?.step(x, y) }, ::drop), below, { below = it },
                             chosen, { chosen = it }, ::hero, true, art.image == null || art.wide, false, 0, profile, weather, pill, { menu = true }, { _, _ -> },
                             { calls += it.label }, { calls += it.title },
                         )
@@ -566,6 +566,49 @@ class DeckTest {
         assertEquals("Twitch", labels(saved.rest).last())
         assertTrue(saved.hidden.isEmpty())
         assertTrue("nada se abrió", calls.isEmpty())
+    }
+
+    @Test fun desinstalar() {
+        show(Section.HOME, UserSettings(density = Density.COMPACT))
+        press(DOWN, RIGHT)
+        focused("TikTok")
+        hold()
+        shot("12-desinstalar-tomada")
+        repeat(4) { press(DOWN) }
+        focused("OK para ocultar TikTok")
+        press(RIGHT, RIGHT)
+        focused("OK para desinstalar TikTok")
+        shot("12-desinstalar")
+        press(LEFT)
+        focused("OK para ocultar TikTok")
+        press(RIGHT, UP)
+        focused("TikTok")
+        back()
+        focused("TikTok")
+        assertTrue(calls.isEmpty())
+        hold()
+        repeat(4) { press(DOWN) }
+        val before = settings
+        press(RIGHT, OK)
+        assertEquals("desinstalar app.8", calls.single())
+        assertEquals("hasta confirmar no cambia nada", before, settings)
+        focused("TikTok")
+        // Android la borró.
+        rule.runOnIdle { installed = installed.filter { it.packageName != "app.8" }; settings = settings.copy(order = settings.order - "app.8") }
+        rule.waitForIdle()
+        focused("Plex")
+        rule.onNodeWithText("Abrir Plex").assertExists()
+        // Las que vienen con la TV, no.
+        repeat(4) { press(RIGHT) }
+        focused("Play Store")
+        hold()
+        repeat(4) { press(DOWN) }
+        press(RIGHT)
+        focused("OK para ocultar Play Store")
+        shot("12-desinstalar-fabrica")
+        rule.onNodeWithContentDescription("Viene con el TV: no se puede desinstalar").assertExists()
+        back()
+        assertEquals(1, calls.size)
     }
 
     @Test fun reglasAlOrganizar() {

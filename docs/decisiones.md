@@ -46,6 +46,9 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Ocultar | Al mover una app aparece una zona debajo de la caja. Se devuelven desde Ajustes, "Apps ocultas" |
 | Buscar | Lo que quedó a medias solo sale al escribir su título |
 | Volumen del mando | Mientras el servicio de accesibilidad lee las teclas (para ≡), Android 10 da un solo paso de volumen y descarta la tecla (`KeyboardInterceptor.getEventDelay`). Desde la v1.6.1, al cambiar el volumen se dejan de leer 5 s: la pulsación siguiente repite |
+| Volumen a la primera (v1.6.2) | Solo con `READ_LOGS` (`pm grant`, por ADB): `VolumeHold` lee de logcat las líneas `interceptKeyTi` de WindowManager, que dicen cuándo se pulsa y se suelta. Sin el permiso, la pausa de 5 s |
+| Desinstalar (v1.6.2) | Segunda zona al mover una app. `ACTION_DELETE`: la confirmación es la de Android. Las del sistema (`FLAG_SYSTEM`) no se pueden |
+| Inicio en el panel (v1.6.2) | Quitado: a él se va con ≡ |
 
 ## Decisiones de la v1.5.0 (reemplazan a las de abajo)
 | Tema | Decisión |

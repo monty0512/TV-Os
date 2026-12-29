@@ -211,4 +211,10 @@
     <string name="box_hide">Suéltala aquí para ocultarla</string>
     <string name="box_hide_it">OK para ocultar %1$s</string>
     <string name="hidden_note">OK la devuelve a la caja de apps</string>
+    <string name="box_hide_short">Ocultar</string>
+    <string name="box_uninstall">Suéltala aquí para desinstalarla</string>
+    <string name="box_uninstall_it">OK para desinstalar %1$s</string>
+    <string name="box_uninstall_short">Desinstalar</string>
+    <string name="box_factory">Viene con el TV: no se puede desinstalar</string>
+    <string name="moving_hint_uninstall">OK la desinstala · Atrás la deja donde estaba</string>
 </resources>

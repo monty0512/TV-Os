@@ -2,6 +2,8 @@ package com.jhonatan.tvos.data
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.util.Log
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
@@ -59,6 +61,16 @@ class AppRepository(private val context: Context) {
             listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER).firstNotNullOfOrNull { c -> pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(c).setPackage(pkg), 0).firstOrNull() }
                 ?.let { runCatching { build(it) }.getOrNull() }
         }.take(max).toList()
+    }
+
+    /** Las que vienen con la TV no se pueden desinstalar, solo ocultar. */
+    fun canUninstall(packageName: String): Boolean =
+        runCatching { pm.getApplicationInfo(packageName, 0).flags and ApplicationInfo.FLAG_SYSTEM == 0 }.getOrDefault(false)
+
+    /** Android pregunta antes de borrarla. */
+    fun uninstall(packageName: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Log.w("TvOs", "desinstalar $packageName: ${it.javaClass.simpleName}") }
     }
 
     /** Nombre de una app que se puede abrir; null si no es una de ellas (un teclado, el sistema…). */

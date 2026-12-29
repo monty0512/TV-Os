@@ -90,6 +90,41 @@ class OverlayTest {
         assertTrue("después se vuelven a leer", reads())
     }
 
+    @Test fun mantenerElVolumenCorreALaPrimera() {
+        val hold = com.jhonatan.tvos.system.VolumeHold(service, android.os.Handler(Looper.getMainLooper()))
+        val audio = service.getSystemService(android.media.AudioManager::class.java)
+        fun level() = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        // Líneas como las del MiTV.
+        fun key(code: Int, down: Boolean, repeat: Int = 0) = hold.onLine("interceptKeyTi keyCode=$code down=$down repeatCount=$repeat keyguardOn=false canceled=false").also { idle(1) }
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 5, 0)
+        hold.onLine("otra cosa de WindowManager")
+        assertEquals(false, hold.works)
+        key(24, true)
+        idle(145)
+        key(24, true)
+        idle(100)
+        key(24, false)
+        idle(1_000)
+        assertEquals("un toque no suma nada", 5, level())
+        key(24, true)
+        idle(600)
+        assertTrue("mantener sube", level() >= 8)
+        key(24, false)
+        val top = level()
+        idle(1_000)
+        assertEquals("al soltar para", top, level())
+        key(25, true)
+        idle(600)
+        key(25, false)
+        assertTrue("mantener baja", level() < top)
+        val now = level()
+        key(24, true)
+        key(24, true, 1)
+        idle(1_000)
+        assertEquals("si la TV repite, no se duplica", now, level())
+        assertTrue(hold.works)
+    }
+
     @Test fun losAvisosDelSistemaNoCuentanComoApp() {
         val pm = shadowOf(service.packageManager)
         listOf("com.netflix.ninja", "com.android.systemui").forEach { pm.addActivityIfNotPresent(android.content.ComponentName(it, "$it.Main")) }

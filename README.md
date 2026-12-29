@@ -12,6 +12,8 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
+**v1.6.2:** desinstalar una app al moverla (Android pregunta antes; las que vienen con la TV solo se ocultan), panel sin el botón Inicio y, con el permiso `READ_LOGS` dado por ADB, volumen que corre desde la primera pulsación.
+
 **v1.6.1:** tras un toque de volumen, mantener el botón lo sigue cambiando; el panel dice bien qué app está abierta.
 
 **v1.6.0:** el mismo panel en el Inicio y encima de las apps, con escenas, secciones, apps, memoria que sigue en uso y HDMI; una sola caja de apps que crece con ▼, sin filas repetidas; las ocultas, solo en Ajustes.

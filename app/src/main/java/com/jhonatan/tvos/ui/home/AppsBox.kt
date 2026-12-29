@@ -19,10 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -42,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.TvApp
+import com.jhonatan.tvos.data.Zone
 import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.Margin
@@ -58,12 +57,22 @@ import com.jhonatan.tvos.ui.theme.TvText
 class Drawer(val favorites: List<TvApp>, val rest: List<TvApp>, val hidden: List<TvApp>, val columns: Int)
 
 /** Tomar una app ([taken] = la que se mueve), llevarla con las flechas y soltarla. */
-class MoveActions(val taken: String?, val onTake: (TvApp) -> Unit, val onStep: (Int, Int) -> Unit, val onDrop: () -> Unit)
+class MoveActions(
+    val taken: String?,
+    /** Está en una de las dos zonas de abajo, y en cuál. */
+    val zone: Zone?,
+    /** La que se mueve se puede desinstalar: no viene con la TV. */
+    val removable: Boolean,
+    val onTake: (TvApp) -> Unit, 
+    val onStep: (Int, Int) -> Unit,
+    val onDrop: () -> Unit,
+)
 
-/** El sitio donde se suelta una app para ocultarla. */
+/** Los sitios donde se suelta una app para ocultarla o desinstalarla. */
 internal const val HIDE = 10_000
+internal const val UNINSTALL = 10_001
 
-/** Con qué se da el foco a cada sitio: 0… la barra, desde [Drawer.columns] las demás, y [HIDE]. */
+/** Con qué se da el foco a cada sitio: 0… la barra, desde [Drawer.columns] las demás, [HIDE] y [UNINSTALL]. */
 internal class Cells {
     private val all = HashMap<Int, FocusRequester>()
     /** El último con foco. */
@@ -74,7 +83,7 @@ internal class Cells {
 
 /**
  * La única caja de aplicaciones. Cerrada es la barra de favoritas; con ▼ crece hacia arriba y enseña las demás,
- * sin repetir ninguna. Al mover una app aparece debajo dónde soltarla para ocultarla.
+ * sin repetir ninguna. Al mover una app aparece debajo dónde soltarla para ocultarla o desinstalarla.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -180,31 +189,51 @@ internal fun AppsBox(
             }
             if (loading && apps.favorites.isEmpty()) TvText(stringResource(R.string.loading_apps), 15.sp, modifier = Modifier.align(Alignment.Center))
         }
-        if (taken != null) HideZone(apps.hidden.firstOrNull { it.packageName == taken }, cells, move.onDrop)
+        if (taken != null) {
+            // Con una elegida, los textos se acortan: la otra solo dice qué hace.
+            val name = apps.hidden.firstOrNull { it.packageName == taken }?.label
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DropZone(
+                    R.drawable.ic_eye_off, name != null && move.zone == Zone.HIDDEN, true, Modifier.weight(1f).focusRequester(cells[HIDE]), move.onDrop,
+                    when {
+                        name == null -> stringResource(R.string.box_hide)
+                        move.zone == Zone.HIDDEN -> stringResource(R.string.box_hide_it, name)
+                        else -> stringResource(R.string.box_hide_short)
+                    },
+                )
+                DropZone(
+                    R.drawable.ic_trash, name != null && move.zone == Zone.UNINSTALL, move.removable, Modifier.weight(1f).focusRequester(cells[UNINSTALL]), move.onDrop,
+                    when {
+                        !move.removable -> stringResource(R.string.box_factory)
+                        name == null -> stringResource(R.string.box_uninstall)
+                        move.zone == Zone.UNINSTALL -> stringResource(R.string.box_uninstall_it, name)
+                        else -> stringResource(R.string.box_uninstall_short)
+                    },
+                )
+            }
+        }
     }
 }
 
-/** Solo está mientras se mueve una app. */
+/** Solo están mientras se mueve una app. */
 @Composable
-private fun HideZone(app: TvApp?, cells: Cells, onDrop: () -> Unit) {
+private fun DropZone(icon: Int, chosen: Boolean, enabled: Boolean, modifier: Modifier, onDrop: () -> Unit, text: String) {
     val t = LocalTv.current
-    var focused by remember { mutableStateOf(false) }
-    val line = t.fg.copy(alpha = 0.45f)
-    val text = if (app == null) stringResource(R.string.box_hide) else stringResource(R.string.box_hide_it, app.label)
+    val line = t.fg.copy(alpha = if (enabled) 0.45f else 0.25f)
+    val color = t.fg.copy(alpha = if (enabled) 1f else 0.5f)
     Row(
-        Modifier.fillMaxWidth().height(50.dp)
-            .focusRing(focused, 18.dp, gap = 0.dp)
-            .background(t.card.copy(alpha = if (focused) 0.95f else 0.6f), RoundedCornerShape(18.dp))
+        modifier.height(50.dp)
+            .focusRing(chosen, 18.dp, gap = 0.dp)
+            .background(t.card.copy(alpha = if (chosen) 0.95f else 0.6f), RoundedCornerShape(18.dp))
             .drawBehind {
-                if (!focused) drawRoundRect(line, cornerRadius = CornerRadius(18.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
+                if (!chosen) drawRoundRect(line, cornerRadius = CornerRadius(18.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
             }
             .semantics { contentDescription = text }
-            .focusRequester(cells[HIDE])
-            .remoteClickable(onClick = onDrop, onFocus = { focused = it }),
+            .remoteClickable(onClick = { if (chosen) onDrop() }),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Glyph(R.drawable.ic_eye_off, 18.dp, t.fg)
-        TvText(text, 14.sp, weight = FontWeight.SemiBold)
+        Glyph(icon, 18.dp, color)
+        TvText(text, 14.sp, weight = FontWeight.SemiBold, color = color)
     }
 }

@@ -212,4 +212,10 @@
     <string name="box_hide">Drop it here to hide it</string>
     <string name="box_hide_it">OK to hide %1$s</string>
     <string name="hidden_note">OK returns it to the apps box</string>
+    <string name="box_hide_short">Hide</string>
+    <string name="box_uninstall">Drop it here to uninstall it</string>
+    <string name="box_uninstall_it">OK to uninstall %1$s</string>
+    <string name="box_uninstall_short">Uninstall</string>
+    <string name="box_factory">Came with the TV: can’t be uninstalled</string>
+    <string name="moving_hint_uninstall">OK uninstalls it · Back leaves it where it was</string>
 </resources>

@@ -37,6 +37,7 @@ class TvOsAccessibilityService : AccessibilityService() {
         instance = this
         Log.i(TAG, "accesibilidad conectada")
         if (level == null) watchVolume()
+        hold.start()
         listenToKeys(true)
         // El filtro de imagen sigue a la escena del perfil activo.
         filterJob?.cancel()
@@ -51,6 +52,7 @@ class TvOsAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(homeLongPress)
         handler.removeCallbacks(listenAgain)
+        hold.stop()
         level?.let(contentResolver::unregisterContentObserver)
         panel.close()
         if (instance === this) instance = null
@@ -118,13 +120,15 @@ class TvOsAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val hold by lazy { VolumeHold(this, handler) }
+
     /** El nivel de volumen, si se está vigilando. */
     private var level: ContentObserver? = null
     private var lastLevel = -1
     private val listenAgain = Runnable { listenToKeys(true) }
 
     /**
-     * Mientras se leen las teclas, Android 10 atiende el volumen antes de enseñarlo aquí, da un paso y descarta la tecla:
+     * Respaldo de [VolumeHold]. Mientras se leen las teclas, Android 10 atiende el volumen antes de enseñarlo aquí, da un paso y descarta la tecla:
      * mantenerla no repite ni se puede saber que sigue pulsada (`KeyboardInterceptor`). Por eso, al cambiar el volumen se
      * dejan de leer unos segundos: la pulsación siguiente ya repite. En ese rato ≡ hace lo que haga la TV.
      */
@@ -135,6 +139,7 @@ class TvOsAccessibilityService : AccessibilityService() {
                 val now = Volume.level(this@TvOsAccessibilityService).first
                 if (now == lastLevel) return
                 lastLevel = now
+                if (hold.works) return
                 listenToKeys(false)
                 handler.removeCallbacks(listenAgain)
                 handler.postDelayed(listenAgain, VOLUME_PAUSE_MS)
