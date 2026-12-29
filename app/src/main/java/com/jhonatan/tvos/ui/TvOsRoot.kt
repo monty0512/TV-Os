@@ -45,6 +45,9 @@ import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.UserSettings
 import com.jhonatan.tvos.perf.Perf
 import com.jhonatan.tvos.ui.controlcenter.ControlCenter
+import com.jhonatan.tvos.ui.controlcenter.PanelActions
+import com.jhonatan.tvos.ui.controlcenter.PanelInfo
+import com.jhonatan.tvos.MainActivity
 import com.jhonatan.tvos.data.Scene
 import com.jhonatan.tvos.data.SceneId
 import com.jhonatan.tvos.system.Inputs
@@ -100,6 +103,7 @@ private enum class Screen { FIRST, HOME, APPS, SCENES, SEARCH, THEMES, SETTINGS 
 private const val LOG_TAG = "TvOs"
 private const val MAX_ROW_ITEMS = 10
 private const val MAX_HERO_ITEMS = 6
+private const val PANEL_APPS = 7
 private val NoArt = Art(null, Color(0xFF39415A))
 
 @Composable
@@ -109,6 +113,8 @@ fun TvOsRoot(
     controlCenterToggles: Int,
     foreground: Boolean,
     trimEvents: Int,
+    /** Adónde ir desde el panel encima de otra app (ver [MainActivity.goIntent]). */
+    go: Pair<Int, String> = 0 to "",
 ) {
     val context = LocalContext.current
     val store = remember { ProfileStore(context.applicationContext) }
@@ -230,15 +236,18 @@ fun TvOsRoot(
     LaunchedEffect(Unit) {
         if (screen == null) screen = initialScreen(state)
     }
+    fun closeAll() {
+        controlCenterOpen = false
+        moving = null
+        editing = null
+        gallery = false
+        editId = null
+        draft = null
+    }
     // Botón Inicio del mando: vuelve al Inicio (salvo en el primer arranque).
     LaunchedEffect(homeEvents) {
         if (homeEvents > 0 && state.onboarded) {
-            controlCenterOpen = false
-            moving = null
-            editing = null
-            gallery = false
-            editId = null
-            draft = null
+            closeAll()
             homeApp = null
             screen = Screen.HOME
         }
@@ -372,6 +381,44 @@ fun TvOsRoot(
         if (volume >= 0) Volume.setPercent(context, volume)
     }
 
+    fun openSection(s: Section) {
+        controlCenterOpen = false
+        screen = when (s) {
+            Section.HOME -> Screen.HOME
+            Section.SEARCH -> Screen.SEARCH
+            Section.SCENES -> Screen.SCENES
+            Section.THEMES -> Screen.THEMES
+            Section.SETTINGS -> Screen.SETTINGS
+        }
+    }
+
+    fun openAllApps() {
+        controlCenterOpen = false
+        atHidden = false
+        screen = Screen.APPS
+    }
+
+    /** Se pone, para ver el efecto al ajustarla. */
+    fun adjustScene(id: SceneId) {
+        applyScene(id, null)
+        openSection(Section.SCENES)
+    }
+
+    LaunchedEffect(go) {
+        val where = go.second
+        if (where.isEmpty() || !state.onboarded) return@LaunchedEffect
+        closeAll()
+        val scene = SceneId.entries.firstOrNull { where == MainActivity.GO_SCENE + it.name }
+        val section = Section.entries.firstOrNull { it.name == where }
+        when {
+            section != null -> openSection(section)
+            scene != null -> adjustScene(scene)
+            where == MainActivity.GO_APPS -> openAllApps()
+            where == MainActivity.GO_PERSON -> newPerson()
+            where.startsWith(MainActivity.GO_PERSON) -> state.profiles.firstOrNull { MainActivity.GO_PERSON + it.id == where }?.let(::editPerson)
+        }
+    }
+
     BackHandler(enabled = current == Screen.HOME || current == Screen.FIRST) { /* Un launcher no se cierra con Atrás. */ }
     BackHandler(enabled = current == Screen.THEMES || current == Screen.SETTINGS || current == Screen.APPS || current == Screen.SCENES || current == Screen.SEARCH) { screen = Screen.HOME }
     // Con una app tomada, Atrás la deja donde estaba.
@@ -486,26 +533,27 @@ fun TvOsRoot(
             }
 
             // Después del contenido y antes del panel: lo que está encima se cierra primero.
-            BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
             if (controlCenterOpen) {
                 ControlCenter(
-                    people = state.profiles,
-                    active = state.active,
-                    onPerson = { scope.launch { store.setActive(it.id) } },
-                    onEditPerson = ::editPerson,
-                    onNewPerson = ::newPerson,
-                    section = section ?: Section.HOME,
-                    onSection = {
-                        controlCenterOpen = false
-                        screen = when (it) {
-                            Section.HOME -> Screen.HOME
-                            Section.SEARCH -> Screen.SEARCH
-                            Section.SCENES -> Screen.SCENES
-                            Section.THEMES -> Screen.THEMES
-                            Section.SETTINGS -> Screen.SETTINGS
-                        }
-                    },
-                    onClose = { controlCenterOpen = false },
+                    PanelInfo(state.profiles, state.active, drawer.favorites.take(PANEL_APPS), inputs, section ?: Section.HOME),
+                    PanelActions(
+                        onPerson = { scope.launch { store.setActive(it.id) } },
+                        onEditPerson = ::editPerson,
+                        onNewPerson = ::newPerson,
+                        onScene = { applyScene(it, null) },
+                        onAdjustScene = ::adjustScene,
+                        onSection = ::openSection,
+                        onApp = {
+                            controlCenterOpen = false
+                            launchApp(it)
+                        },
+                        onAllApps = ::openAllApps,
+                        onInput = {
+                            controlCenterOpen = false
+                            Inputs.open(context, it)
+                        },
+                        onClose = { controlCenterOpen = false },
+                    ),
                 )
             }
 

@@ -66,7 +66,7 @@ class AppTest {
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Uno").assertIsFocused()
             // Sin salir del Inicio: nueva persona, con su tema, y queda usando la TV.
-            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER)
             rule.onNodeWithContentDescription("Nombre").assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.onNode(hasSetTextAction()).performTextInput("Ana")
@@ -85,7 +85,7 @@ class AppTest {
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Uno").assertIsFocused()
             // Temas: editar una copia, descartarla y no quedarse sin foco.
-            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)
             rule.onNodeWithContentDescription("Temas").assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.onNodeWithContentDescription("Cielo").assertIsFocused()
@@ -100,12 +100,11 @@ class AppTest {
             it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Uno").assertIsFocused()
-            press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
-            rule.onNodeWithContentDescription("Escenas").assertIsFocused()
-            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            // Desde el panel encima de otra app se llega a ajustar una escena.
+            val go = MainActivity.goIntent(context, MainActivity.GO_SCENE + "NIGHT")
+            it.onActivity { a -> org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Intent::class.java, go)) }
             rule.waitUntil(5_000) { rule.onAllNodesWithText("Noche").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
-            press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { runBlocking { store.state.first() }.active?.settings?.activeScene != null }
         }
         assertEquals(2, runBlocking { store.state.first() }.profiles.size)

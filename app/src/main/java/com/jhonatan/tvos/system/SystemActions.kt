@@ -10,8 +10,6 @@ import android.content.pm.ApplicationInfo
 import android.media.AudioManager
 import android.media.tv.TvContract
 import android.media.tv.TvInputManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.provider.Settings
 import com.jhonatan.tvos.BuildConfig
@@ -166,23 +164,7 @@ object Volume {
     }
 }
 
-enum class NetworkKind { WIFI, ETHERNET, NONE }
-
-object Network {
-    fun kind(context: Context): NetworkKind {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return NetworkKind.NONE
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return NetworkKind.NONE
-        return when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkKind.ETHERNET
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkKind.WIFI
-            else -> NetworkKind.NONE
-        }
-    }
-}
-
 object SystemSettings {
-    fun openWifi(context: Context) = open(context, Settings.ACTION_WIFI_SETTINGS)
-
     /**
      * Ajustes de imagen: Android TV no tiene un atajo estándar (ACTION_DISPLAY_SETTINGS abre la Wi-Fi en el MiTV).
      * Se usa la acción propia del fabricante de cada variante (MiTV: com.mitv.settings.PICTURE_SETTINGS,

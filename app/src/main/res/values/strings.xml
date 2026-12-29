@@ -8,9 +8,6 @@
     <string name="cc_sleep">Sleep timer</string>
     <string name="cc_sleep_off">Off</string>
     <string name="cc_sleep_min">%1$d min</string>
-    <string name="cc_wifi">Wi-Fi</string>
-    <string name="cc_ethernet">Ethernet</string>
-    <string name="cc_no_network">No network</string>
     <string name="cc_picture">Picture</string>
     <string name="cc_volume">Volume</string>
     <string name="cc_power_off">Turn off TV</string>
@@ -61,9 +58,6 @@
     <string name="hero_nothing">This app does not share recommendations with the TV</string>
     <string name="panel_open">Open the menu</string>
     <string name="cc_memory">Memory</string>
-    <string name="cc_free">%1$d MB</string>
-    <string name="cc_freed">+%1$d MB</string>
-    <string name="cc_network">Network</string>
     <string name="cc_adjust">Adjust</string>
     <string name="set_hint">OK to choose · Back for Home</string>
     <string name="set_city_found">Detected</string>
@@ -215,6 +209,12 @@
     <string name="set_people">People</string>
     <string name="set_theme_of">%1$s’s theme</string>
     <string name="over_app">Over %1$s · %2$s</string>
-    <string name="over_switch">Switch app</string>
     <string name="over_inputs">%1$d inputs</string>
+    <string name="cc_used">%1$s GB used</string>
+    <string name="cc_freed">Freed %1$d MB</string>
+    <string name="cc_freed_none">Nothing left to free</string>
+    <string name="cc_still_used">%1$s of %2$s GB still in use</string>
+    <string name="panel_all">All</string>
+    <string name="panel_all_apps">All apps</string>
+    <string name="scene_hint">OK turns it on or off · Hold OK to adjust it</string>
 </resources>

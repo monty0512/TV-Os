@@ -50,6 +50,7 @@ fun TvSlider(title: String, value: Int, min: Int, max: Int, step: Int, modifier:
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
     val change by rememberUpdatedState(onChange)
+    val here = remember { BooleanArray(1) }
     Row(
         Modifier
             .semantics { contentDescription = "$title $value" }
@@ -60,13 +61,19 @@ fun TvSlider(title: String, value: Int, min: Int, max: Int, step: Int, modifier:
                     NativeKeyEvent.KEYCODE_DPAD_RIGHT -> step
                     else -> return@onPreviewKeyEvent false
                 }
+                // Las repeticiones de una flecha que se pulsó en otro sitio (▶ abre el panel) no cambian el valor.
+                if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) here[0] = true
+                if (!here[0]) return@onPreviewKeyEvent true
                 val next = (value + delta).coerceIn(min, max)
                 if (n.action == NativeKeyEvent.ACTION_DOWN && next != value) onChange(next)
                 true
             }
             .then(modifier)
             .focusRing(focused, 14.dp, gap = 0.dp)
-            .remoteClickable(onClick = onClick, onFocus = { focused = it })
+            .remoteClickable(onClick = onClick, onFocus = {
+                focused = it
+                here[0] = false
+            })
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,

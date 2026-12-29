@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
@@ -70,7 +71,8 @@ import com.jhonatan.tvos.data.layout
 import com.jhonatan.tvos.data.with
 import com.jhonatan.tvos.ui.apps.Drawer
 import com.jhonatan.tvos.ui.apps.MoveActions
-import com.jhonatan.tvos.ui.controlcenter.QuickPanelContent
+import com.jhonatan.tvos.ui.controlcenter.PanelActions
+import com.jhonatan.tvos.ui.controlcenter.PanelInfo
 import com.jhonatan.tvos.ui.people.PersonActions
 import com.jhonatan.tvos.ui.people.PersonDialog
 import com.jhonatan.tvos.ui.people.PhotoDialog
@@ -186,11 +188,18 @@ class DeckTest {
                     if (section != Section.HOME) StatusPill(weather, profile, Modifier.focusRequester(pill)) { menu = true }
                 }
                 androidx.activity.compose.BackHandler(moving != null) { moving = null }
-                if (menu) ControlCenter(listOf(profile, people[1]), profile, { calls += "usar ${it.name}" }, { calls += "editar ${it.name}" }, { calls += "nueva" }, section, { section = it; below = false; menu = false; calls += it.name }, { menu = false })
+                if (menu) ControlCenter(PanelInfo(listOf(profile, people[1]), profile, drawer.favorites.take(7), inputs, section), panel({ settings = settings.copy(activeScene = it) }, { menu = false }))
             }
         }
         rule.waitForIdle()
     }
+
+    private fun panel(onScene: (SceneId?) -> Unit, onClose: () -> Unit) = PanelActions(
+        { calls += "usar ${it.name}" }, { calls += "editar ${it.name}" }, { calls += "nueva" }, onScene, { calls += "ajustar ${it.name}" },
+        { section = it; below = false; onClose(); calls += it.name }, { calls += it.label }, { calls += "todas" }, { calls += it.label }, onClose,
+    )
+
+    private fun volume() = rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
 
     private fun press(vararg keys: Int) = keys.forEach { k ->
         rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key(k.toLong() shl 32)) }
@@ -274,10 +283,8 @@ class DeckTest {
         focused("Abrir el menú")
         shot("4-perfil")
         press(OK)
-        focused("Inicio")
+        volume()
         shot("4-panel")
-        press(UP)
-        rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
         press(UP, RIGHT)
         focused("Apagar TV")
         press(LEFT)
@@ -292,10 +299,27 @@ class DeckTest {
         assertEquals("editar Pepi", calls.last())
         press(DOWN)
         rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
-        repeat(6) { press(DOWN) }
-        repeat(3) { press(RIGHT) }
-        focused("Imagen")
-        press(LEFT, LEFT, LEFT)
+        press(DOWN, LEFT, OK)
+        focused("Día")
+        assertEquals("OK la pone", SceneId.DAY, settings.activeScene)
+        hold()
+        assertEquals("ajustar DAY", calls.last())
+        rule.onNodeWithText("OK la pone o la quita · Mantén OK para ajustarla").assertExists()
+        press(DOWN)
+        focused("Inicio")
+        press(DOWN, DOWN, DOWN)
+        focused("Temporizador")
+        press(RIGHT)
+        focused("Memoria")
+        press(OK)
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Siguen en uso", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        focused("Memoria")
+        shot("4-panel-memoria")
+        press(RIGHT, RIGHT, OK)
+        focused("HDMI 1")
+        shot("4-panel-hdmi")
+        press(UP)
+        if (rule.onAllNodes(hasContentDescription("Temporizador") and isFocused()).fetchSemanticsNodes().isEmpty()) press(LEFT)
         focused("Temporizador")
         assertTrue(menu)
         press(LEFT)
@@ -303,7 +327,7 @@ class DeckTest {
         focused("Abrir el menú")
         press(DOWN)
         focused("YouTube")
-        press(UP, OK, DOWN, DOWN, DOWN, DOWN, OK)
+        press(UP, OK, DOWN, LEFT, DOWN, RIGHT, RIGHT, RIGHT, OK)
         assertEquals(Section.SETTINGS, section)
     }
 
@@ -401,8 +425,9 @@ class DeckTest {
         shot("2-inicio-7-apps")
         press(RIGHT)
         assertTrue("▶ en la última abre el panel", menu)
-        press(LEFT)
-        assertFalse(menu)
+        volume()
+        rule.runOnIdle { menu = false }
+        rule.waitForIdle()
         focused("Pluto TV")
     }
 
@@ -684,18 +709,23 @@ class DeckTest {
         rule.setContent {
             CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
                 Backdrop(Art(picture(1280, 720), Color.Gray))
-                QuickPanelContent(people[0].copy(settings = UserSettings(activeScene = scene)), "Netflix", apps.take(7), inputs, { scene = it }, { calls += it.label }, { calls += "inicio" }, { calls += it.label }, { closed = true })
+                ControlCenter(PanelInfo(people.map { if (it.id == "p") it.copy(settings = UserSettings(activeScene = scene)) else it }, people[0].copy(settings = UserSettings(activeScene = scene)), apps.take(7), inputs, null, "Netflix"), panel({ scene = it }, { closed = true }))
             }
         }
         rule.waitForIdle()
         rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
         shot("15-encima")
-        press(DOWN)
-        press(OK)
-        press(DOWN, OK)
+        rule.onNode(hasText("Sobre Netflix", substring = true)).assertExists()
+        press(DOWN, RIGHT, OK)
+        focused("Noche")
+        assertNull("OK sobre la puesta la quita", scene)
+        press(DOWN, DOWN, OK)
         assertTrue(calls.last() in names)
-        press(DOWN, RIGHT, RIGHT, RIGHT, OK)
-        assertEquals("inicio", calls.last())
+        press(DOWN)
+        repeat(3) { press(RIGHT) }
+        focused("Todas las apps")
+        press(OK)
+        assertEquals("todas", calls.last())
         press(DOWN)
         focused("HDMI")
         press(OK)
