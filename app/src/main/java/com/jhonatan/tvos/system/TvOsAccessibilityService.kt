@@ -1,10 +1,13 @@
 package com.jhonatan.tvos.system
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Intent
+import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -24,7 +27,6 @@ import kotlinx.coroutines.launch
 /**
  * Servicio de accesibilidad mínimo:
  * - Mantener ≡ o pulsar SET → panel, encima de cualquier app y sin salir de ella (ver [onKeyEvent] y [OverlayPanel]).
- * - Mantener el volumen del mando lo sigue subiendo o bajando (ver [VolumeHold]).
  * - Apagar pantalla (botón Apagar y temporizador), porque Xiaomi bloquea el administrador de dispositivo.
  * No lee el contenido de la pantalla: solo sabe qué app está abierta, para decir su nombre en el panel.
  */
@@ -34,6 +36,8 @@ class TvOsAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         Log.i(TAG, "accesibilidad conectada")
+        if (level == null) watchVolume()
+        listenToKeys(true)
         // El filtro de imagen sigue a la escena del perfil activo.
         filterJob?.cancel()
         filterJob = scope.launch {
@@ -46,7 +50,8 @@ class TvOsAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(homeLongPress)
-        volume.stop()
+        handler.removeCallbacks(listenAgain)
+        level?.let(contentResolver::unregisterContentObserver)
         panel.close()
         if (instance === this) instance = null
         scope.cancel()
@@ -109,15 +114,51 @@ class TvOsAccessibilityService : AccessibilityService() {
                 if (event.action == KeyEvent.ACTION_UP) openControlCenter()
                 true
             }
-            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                volume.onKey(event)
-                false
-            }
             else -> false
         }
     }
 
-    private val volume by lazy { VolumeHold(this, handler) }
+    /** El nivel de volumen, si se está vigilando. */
+    private var level: ContentObserver? = null
+    private var lastLevel = -1
+    private val listenAgain = Runnable { listenToKeys(true) }
+
+    /**
+     * Mientras se leen las teclas, Android 10 atiende el volumen antes de enseñarlo aquí, da un paso y descarta la tecla:
+     * mantenerla no repite ni se puede saber que sigue pulsada (`KeyboardInterceptor`). Por eso, al cambiar el volumen se
+     * dejan de leer unos segundos: la pulsación siguiente ya repite. En ese rato ≡ hace lo que haga la TV.
+     */
+    private fun watchVolume() {
+        lastLevel = Volume.level(this).first
+        val observer = object : ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                val now = Volume.level(this@TvOsAccessibilityService).first
+                if (now == lastLevel) return
+                lastLevel = now
+                listenToKeys(false)
+                handler.removeCallbacks(listenAgain)
+                handler.postDelayed(listenAgain, VOLUME_PAUSE_MS)
+            }
+        }
+        level = observer
+        contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+    }
+
+    /** false durante la pausa por el volumen. */
+    internal var reading = true
+        private set
+
+    private fun listenToKeys(on: Boolean) {
+        reading = on
+        val info = serviceInfo ?: return
+        val filter = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        if ((info.flags and filter != 0) == on) return
+        // Si ≡ quedó a medias, su suelta ya no llega.
+        if (!on) handler.removeCallbacks(homeLongPress)
+        info.flags = if (on) info.flags or filter else info.flags and filter.inv()
+        serviceInfo = info
+        Log.d(TAG, if (on) "teclas: se vuelven a leer" else "teclas: en pausa por el volumen")
+    }
 
     private fun handleHome(event: KeyEvent): Boolean {
         when (event.action) {
@@ -194,6 +235,7 @@ class TvOsAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "TvOs"
         private const val SYSTEM_UI = "com.android.systemui"
+        private const val VOLUME_PAUSE_MS = 5_000L
         private const val LONG_PRESS_MS = 600L
 
         @Volatile

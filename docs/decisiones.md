@@ -45,7 +45,7 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Apps | Una caja en el Inicio (`AppsBox`): cerrada, la barra de favoritas; con ▼ crece y enseña las demás. Sin "Continuar viendo" debajo, sin favoritas repetidas y sin HDMI, que está en el panel |
 | Ocultar | Al mover una app aparece una zona debajo de la caja. Se devuelven desde Ajustes, "Apps ocultas" |
 | Buscar | Lo que quedó a medias solo sale al escribir su título |
-| Volumen del mando | Al mantenerlo, la TV solo daba un paso. Los siguientes los da el servicio de accesibilidad (`VolumeHold`), salvo que el nivel ya esté cambiando solo |
+| Volumen del mando | Mientras el servicio de accesibilidad lee las teclas (para ≡), Android 10 da un solo paso de volumen y descarta la tecla (`KeyboardInterceptor.getEventDelay`). Desde la v1.6.1, al cambiar el volumen se dejan de leer 5 s: la pulsación siguiente repite |
 
 ## Decisiones de la v1.5.0 (reemplazan a las de abajo)
 | Tema | Decisión |

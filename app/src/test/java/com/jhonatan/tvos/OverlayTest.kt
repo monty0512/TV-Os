@@ -67,32 +67,27 @@ class OverlayTest {
         assertNull(nextStarted())
     }
 
-    @Test fun mantenerElVolumenLoSigueCambiando() {
-        val onKey = TvOsAccessibilityService::class.java.getDeclaredMethod("onKeyEvent", KeyEvent::class.java).apply { isAccessible = true }
-        fun key(action: Int, code: Int) = onKey.invoke(service, KeyEvent(action, code))
+    @Test fun alCambiarElVolumenSeDejanDeLeerLasTeclasUnRato() {
+        TvOsAccessibilityService::class.java.getDeclaredMethod("onServiceConnected").apply { isAccessible = true }.invoke(service)
         val audio = service.getSystemService(android.media.AudioManager::class.java)
-        fun level() = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 5, 0)
-        assertEquals("el primer paso lo da la TV", false, key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
-        idle(300)
-        assertEquals("una pulsación corta no suma nada", 5, level())
-        idle(500)
-        assertTrue("al mantener sube", level() >= 7)
-        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_UP)
-        val top = level()
-        idle(1_000)
-        assertEquals("al soltar se para", top, level())
-        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)
-        idle(800)
-        assertTrue("al mantener baja", level() < top)
-        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_DOWN)
-        // Si la TV ya repite por su cuenta, no se duplica.
-        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 5, 0)
-        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP)
-        idle(400)
-        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 6, 0)
-        idle(1_000)
-        assertEquals(6, level())
+        fun change(level: Int) {
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, level, 0)
+            service.contentResolver.notifyChange(android.provider.Settings.System.CONTENT_URI, null)
+            idle()
+        }
+        fun reads() = service.reading
+        assertTrue(reads())
+        service.contentResolver.notifyChange(android.provider.Settings.System.CONTENT_URI, null)
+        idle()
+        assertTrue("otro ajuste no lo pausa", reads())
+        change(4)
+        assertEquals(false, reads())
+        idle(4_000)
+        change(6)
+        idle(4_000)
+        assertEquals("cada paso alarga la pausa", false, reads())
+        idle(1_500)
+        assertTrue("después se vuelven a leer", reads())
     }
 
     @Test fun losAvisosDelSistemaNoCuentanComoApp() {
