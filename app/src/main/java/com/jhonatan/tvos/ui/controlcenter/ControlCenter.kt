@@ -113,7 +113,8 @@ class PanelActions(
 
 private enum class Foot { NONE, MEMORY, INPUTS }
 
-private val Shortcuts = listOf(Section.HOME, Section.SEARCH, Section.THEMES, Section.SETTINGS)
+/** Sin Inicio: a él se va con ≡. */
+private val Shortcuts = listOf(Section.SEARCH, Section.THEMES, Section.SETTINGS)
 
 /**
  * El panel de la derecha: el mismo en TV-Os y encima de cualquier app, con todo en el mismo sitio.
@@ -208,7 +209,7 @@ fun ControlCenter(info: PanelInfo, on: PanelActions) {
                 if (powerMissing) TvText(stringResource(R.string.cc_power_unavailable), 13.sp, color = Color(0xFFFF9F0A), maxLines = 4, modifier = Modifier.padding(top = 6.dp))
                 TvSlider(
                     stringResource(R.string.cc_volume), volume, 0, max, 1,
-                    Modifier.padding(top = 5.dp).fillMaxWidth().height(38.dp).background(t.tile, RoundedCornerShape(14.dp)).focusRequester(volumeRow),
+                    Modifier.padding(top = 9.dp).fillMaxWidth().height(38.dp).background(t.tile, RoundedCornerShape(14.dp)).focusRequester(volumeRow),
                     onChange = { Volume.setPercent(context, (it * 100 + max / 2) / max) },
                     // OK en el volumen: silencia.
                     onClick = {
