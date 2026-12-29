@@ -1,6 +1,7 @@
 package com.jhonatan.tvos.system
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -160,7 +161,8 @@ class TvOsAccessibilityService : AccessibilityService() {
     private val panel by lazy { OverlayPanel(this) }
 
     /** Última app que abrió una ventana. */
-    private var front: String? = null
+    internal var front: String? = null
+        private set
 
     private fun openControlCenter() {
         // En TV-Os, el panel completo. En otra app se dibuja encima: la app no se entera y sigue como estaba.
@@ -180,13 +182,18 @@ class TvOsAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        event.packageName?.toString()?.takeIf { it != packageName }?.let { front = it }
+        val app = event.packageName?.toString() ?: return
+        if (app == packageName || app == SYSTEM_UI) return
+        // Solo cuentan las pantallas de las apps: el indicador de volumen, los avisos y el teclado también abren ventanas.
+        val screen = ComponentName(app, event.className?.toString() ?: return)
+        if (runCatching { packageManager.getActivityInfo(screen, 0) }.isSuccess) front = app
     }
 
     override fun onInterrupt() = Unit
 
     companion object {
         private const val TAG = "TvOs"
+        private const val SYSTEM_UI = "com.android.systemui"
         private const val LONG_PRESS_MS = 600L
 
         @Volatile

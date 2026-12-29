@@ -94,4 +94,17 @@ class OverlayTest {
         idle(1_000)
         assertEquals(6, level())
     }
+
+    @Test fun losAvisosDelSistemaNoCuentanComoApp() {
+        val pm = shadowOf(service.packageManager)
+        listOf("com.netflix.ninja", "com.android.systemui").forEach { pm.addActivityIfNotPresent(android.content.ComponentName(it, "$it.Main")) }
+        fun window(app: String, name: String) = service.onAccessibilityEvent(
+            android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply { packageName = app; className = name },
+        )
+        window("com.netflix.ninja", "com.netflix.ninja.Main")
+        assertEquals("com.netflix.ninja", service.front)
+        window("com.android.systemui", "com.android.systemui.Main")
+        window("com.mitv.volumen", "android.app.Dialog")
+        assertEquals("com.netflix.ninja", service.front)
+    }
 }
