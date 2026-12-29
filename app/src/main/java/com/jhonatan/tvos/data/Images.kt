@@ -63,19 +63,6 @@ object Images {
         return small
     }
 
-    /** Imagen reducida en JPG para el móvil; no pasa por la caché de la TV. */
-    fun jpeg(context: Context, uri: String, maxWidth: Int, maxHeight: Int): ByteArray? = runCatching {
-        val bytes = open(context, uri)?.use { it.readCapped() } ?: return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val options = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
-            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, maxWidth, maxHeight)
-        }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
-    }.getOrNull()
-
     /** Se llama cuando Android pide memoria. */
     fun clear() = cache.evictAll()
 

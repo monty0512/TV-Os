@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.jhonatan.tvos.link.TvDeckLink
 import com.jhonatan.tvos.ui.TvOsRoot
 
 class MainActivity : ComponentActivity() {
@@ -31,37 +30,16 @@ class MainActivity : ComponentActivity() {
     /** Se incrementa al pulsar ≡ con TV-Os ya en pantalla: abre o cierra el Centro de control. */
     private var controlCenterToggles by mutableIntStateOf(0)
 
-    /** Sección que pidió el móvil; el número distingue dos peticiones iguales. */
-    private var sectionRequest by mutableStateOf<Pair<Int, String>?>(null)
-
-    private fun section(intent: Intent?): Boolean {
-        val name = intent?.takeIf { it.action == ACTION_SECTION }?.getStringExtra(EXTRA_SECTION) ?: return false
-        sectionRequest = (sectionRequest?.first ?: 0) + 1 to name
-        return true
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.action.isControlCenter()) controlCenterEvents++
-        section(intent)
-        TvDeckLink.start(this)
-        setContent { TvOsRoot(homeEvents, controlCenterEvents, controlCenterToggles, foreground, trimEvents, sectionRequest) }
+        setContent { TvOsRoot(homeEvents, controlCenterEvents, controlCenterToggles, foreground, trimEvents) }
     }
 
     override fun onStart() {
         super.onStart()
         foreground = true
         isVisible = true
-    }
-
-    override fun onResume() {
-        super.onResume()
-        resumed = this
-    }
-
-    override fun onPause() {
-        super.onPause()
-        if (resumed === this) resumed = null
     }
 
     override fun onStop() {
@@ -81,7 +59,6 @@ class MainActivity : ComponentActivity() {
         when {
             intent.action.isControlCenter() && intent.getBooleanExtra(EXTRA_TOGGLE, false) -> controlCenterToggles++
             intent.action.isControlCenter() -> controlCenterEvents++
-            section(intent) -> Unit
             else -> homeEvents++
         }
     }
@@ -89,17 +66,9 @@ class MainActivity : ComponentActivity() {
     private fun String?.isControlCenter() = this == Intent.ACTION_ALL_APPS || this == ACTION_CONTROL_CENTER
 
     companion object {
-        /** Lo envía el servicio de accesibilidad al pulsar ≡ en cualquier app. */
+        /** Lo envía el servicio de accesibilidad al mantener ≡ con TV-Os en pantalla. */
         const val ACTION_CONTROL_CENTER = "com.jhonatan.tvos.CONTROL_CENTER"
-        /** Lo envía el enlace con el móvil para abrir una sección. */
-        const val ACTION_SECTION = "com.jhonatan.tvos.SECTION"
-        const val EXTRA_SECTION = "section"
         const val EXTRA_TOGGLE = "toggle"
-
-        private var resumed: MainActivity? = null
-
-        /** TV-Os si es lo que recibe las teclas ahora mismo; null si hay otra app o ventana encima. Solo en el hilo principal. */
-        fun onTop(): MainActivity? = resumed?.takeIf { it.hasWindowFocus() }
 
         /** true mientras TV-Os está en pantalla (lo consulta el servicio de accesibilidad). */
         @Volatile

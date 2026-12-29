@@ -55,6 +55,11 @@ data class UserSettings(
     val scenes: Map<SceneId, Scene> = DefaultScenes,
     /** null = ninguna escena puesta. */
     val activeScene: SceneId? = null,
+    /** Favoritas en su orden; null = nunca se tocaron: las primeras de [order]. Ver [layout]. */
+    val favorites: List<String>? = null,
+    /** null = nunca se eligió un tema en la TV. */
+    val pick: ThemePick? = null,
+    val ownThemes: List<Theme> = emptyList(),
 ) {
     fun scene(id: SceneId): Scene = scenes[id] ?: DefaultScenes.getValue(id)
 
@@ -67,6 +72,9 @@ data class UserSettings(
         .put("order", JSONArray(order))
         .put("hidden", JSONArray(hidden.toList()))
         .put("activeScene", activeScene?.name ?: "")
+        .put("favorites", favorites?.let { JSONArray(it) })
+        .put("pick", pick?.toJson())
+        .put("ownThemes", JSONArray(ownThemes.map { it.toJson() }))
         .put(
             "scenes",
             JSONObject().also { all ->
@@ -85,6 +93,9 @@ data class UserSettings(
                 highContrast = o.optBoolean("highContrast", false),
                 order = o.optJSONArray("order").toStringList(),
                 hidden = o.optJSONArray("hidden").toStringList().toSet(),
+                favorites = o.optJSONArray("favorites")?.toStringList(),
+                pick = ThemePick.fromJson(o.optJSONObject("pick")),
+                ownThemes = o.optJSONArray("ownThemes")?.let { a -> List(a.length()) { a.optJSONObject(it)?.let(Theme::fromJson) }.filterNotNull() } ?: emptyList(),
                 activeScene = SceneId.entries.firstOrNull { it.name == o.optString("activeScene") },
                 scenes = DefaultScenes.mapValues { (id, base) ->
                     val s = o.optJSONObject("scenes")?.optJSONObject(id.name)

@@ -33,6 +33,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import com.jhonatan.tvos.ui.components.LocalLastFocus
+import com.jhonatan.tvos.ui.components.LastFocus
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -48,7 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
-import com.jhonatan.tvos.data.PhoneTheme
+import com.jhonatan.tvos.data.ThemeColors
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.SceneId
 import com.jhonatan.tvos.data.Sky
@@ -73,6 +78,7 @@ enum class Section(@StringRes val label: Int, @DrawableRes val icon: Int) {
     HOME(R.string.section_home, R.drawable.ic_home),
     SEARCH(R.string.section_search, R.drawable.ic_search),
     SCENES(R.string.section_scenes, R.drawable.ic_bolt),
+    THEMES(R.string.section_themes, R.drawable.ic_palette),
     SETTINGS(R.string.section_settings, R.drawable.ic_settings),
 }
 
@@ -113,9 +119,9 @@ fun Backdrop(art: Art, modifier: Modifier = Modifier) {
     }
 }
 
-/** Fondo del tema del móvil, con su foto si ya llegó. */
+/** Fondo del tema, con su foto. */
 @Composable
-fun ThemeBackdrop(theme: PhoneTheme, photo: ImageBitmap?) {
+fun ThemeBackdrop(theme: ThemeColors, photo: ImageBitmap?) {
     val brush = remember(theme) { theme.brush() }
     Box(Modifier.fillMaxSize().background(brush)) {
         if (photo != null) {
@@ -137,12 +143,18 @@ fun DeckFrame(
     content: @Composable BoxScope.(pill: FocusRequester) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    val inside = remember { FocusRequester() }
+    val last = remember { LastFocus() }
     val pill = remember { FocusRequester() }
     var wasCovered by remember { mutableStateOf(false) }
+    val holds = remember { BooleanArray(1) }
     LaunchedEffect(covered) {
-        if (covered) runCatching { inside.saveFocusedChild() }
-        else if (wasCovered) runCatching { inside.restoreFocusedChild() }
+        if (!covered && wasCovered) {
+            runCatching { last.at?.requestFocus() }
+            // Si lo que tenía el foco ya no está ni la sección pidió el suyo, a lo primero que haya: nunca se queda sin foco.
+            repeat(3) { withFrameNanos { } }
+            if (!holds[0]) focus.moveFocus(FocusDirection.Enter)
+            if (!holds[0]) runCatching { pill.requestFocus() }
+        }
         wasCovered = covered
     }
     Box(
@@ -154,9 +166,9 @@ fun DeckFrame(
                 if (!focus.moveFocus(FocusDirection.Up)) runCatching { pill.requestFocus() }
                 true
             }
-            .focusRequester(inside)
+            .onFocusChanged { holds[0] = it.hasFocus }
             .focusGroup(),
-    ) { content(pill) }
+    ) { CompositionLocalProvider(LocalLastFocus provides last) { content(pill) } }
 }
 
 /** Fila que se rellena al recibir el foco. */

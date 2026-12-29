@@ -12,6 +12,8 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
+**v1.5.0:** la TV completa por sí sola, sin la app del móvil. Personas y 19 temas con editor en la TV, fotos por QR o USB, organizar las apps manteniendo OK, Ajustes en una pantalla y panel encima de cualquier app sin salir de ella.
+
 **v1.3.0 (sin probar aún en una TV):** Inicio a pantalla completa con menú lateral, Buscar, Control y Ajustes nuevos. El TV ya no tiene perfiles propios: usa el nombre, la foto, las favoritas y el tema de la última persona que abrió TV Deck en su móvil.
 
 **v1.2.0:** puntero que se mueve desde el móvil, cerrar una app desde el móvil, sin apps técnicas del fabricante e iconos antiguos sin marco blanco.
@@ -39,13 +41,12 @@ app/src/main/java/com/jhonatan/tvos/
 ├── MainActivity.kt          # Actividad HOME (botón Inicio del mando)
 ├── data/                    # Apps instaladas y ajustes (DataStore)
 ├── perf/                    # Modo adaptativo (low-RAM → efectos reducidos)
-├── link/                    # Enlace HTTPS con la app TV Deck del móvil
-├── system/                  # Servicio de accesibilidad, puntero, volumen, temporizador
+├── system/                  # Accesibilidad, panel encima de otras apps, página para fotos, volumen, temporizador
 └── ui/
     ├── TvOsRoot.kt          # Navegación, fondo y tema
     ├── deck/                # Marco, menú lateral, paneles y fondos
-    ├── home/  apps/  scenes/  settings/  controlcenter/  link/
-    ├── edit/                # Ordenar y ocultar apps
+    ├── home/  apps/  scenes/  settings/  controlcenter/
+    ├── people/  themes/     # Ventana de persona, fotos, galería y editor de temas
     ├── components/          # Tiles, barras y botones para el mando
-    └── theme/               # Colores: los del tema del móvil o los propios
+    └── theme/               # Colores: los del tema de cada persona
 ```

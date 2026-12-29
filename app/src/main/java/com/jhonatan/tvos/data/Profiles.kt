@@ -26,64 +26,26 @@ data class Profile(
     val backgroundVersion: Long = 0,
     /** Momento en que se cambió la foto de perfil enviada desde el móvil; 0 = inicial con color. */
     val avatarVersion: Long = 0,
-    /** Tema que tiene puesto en su móvil; null = todavía no ha llegado. */
+    /** Tema que envió la app del móvil hasta la 1.4; ver [colorsAt]. */
     val look: PhoneLook? = null,
-    /** Cuántas de las primeras apps son favoritas y cuándo cambiaron en el móvil, que es donde se eligen; 0 = nunca se unieron. */
-    val favorites: Int = FAVORITES,
-    val favoritesAt: Long = 0,
-) {
-    val favoriteApps: List<String> get() = settings.order.take(favorites)
-}
-
-/** Favoritas de un perfil nuevo. Cuántas se ven en el Inicio lo dice [Density.columns]. */
-const val FAVORITES = 6
-
-/** Resultado de [ProfilesState.used]. */
-data class Used(val state: ProfilesState, val profile: Profile, val isNew: Boolean)
+)
 
 data class ProfilesState(
     val profiles: List<Profile>,
     val activeId: String?,
-    /** false hasta vincular un móvil o elegir usar la TV sin él. */
+    /** false hasta crear la primera persona o pulsar "Ahora no". */
     val onboarded: Boolean,
 ) {
     val active: Profile? get() = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull()
 
-    /**
-     * Alguien usa la TV desde su móvil. Su perfil es [mine]; si aún no tiene, el que se llame igual
-     * (así recupera lo suyo al vincular de nuevo), el que quedó sin nombre, o uno nuevo.
-     */
-    fun used(name: String, mine: String?, favorites: List<String>?, at: Long, claimed: Set<String>): Used {
-        val found = profiles.firstOrNull { it.id == mine }
-            ?: profiles.filter { sameName(it.name, name) }.let { same -> same.firstOrNull { it.id !in claimed } ?: same.firstOrNull() }
-            ?: profiles.firstOrNull { it.name.isBlank() && it.id !in claimed }
-        val base = found ?: Profile(UUID.randomUUID().toString(), name, profiles.size % PROFILE_COLORS)
-        val next = base.copy(name = name).let { if (favorites == null) it else it.withFavorites(favorites, at) }
-        val all = if (found == null) profiles + next else profiles.map { if (it.id == next.id) next else it }
-        return Used(copy(profiles = all, activeId = next.id, onboarded = true), next, found == null)
-    }
-
-    private fun Profile.withFavorites(list: List<String>, at: Long): Profile {
-        val joined = when {
-            // La primera vez se conservan detrás las que ya tenía la TV.
-            favoritesAt == 0L -> (list + favoriteApps).distinct()
-            at > favoritesAt -> list.distinct()
-            else -> return this
-        }
-        return copy(settings = settings.copy(order = joined + (settings.order - joined.toSet()), hidden = settings.hidden - joined.toSet()), favorites = joined.size, favoritesAt = at.coerceAtLeast(1))
-    }
-
-    companion object {
-        const val PROFILE_COLORS = 6
-
-        private fun sameName(a: String, b: String) = a.isNotBlank() && plain(a.trim()) == plain(b.trim())
-    }
+    /** Fotos de fondo que usa algún tema. */
+    val themePhotos: Set<String> get() = profiles.flatMapTo(HashSet()) { p -> p.settings.ownThemes.mapNotNull { it.photo } + p.look?.photos.orEmpty() }
 }
 
 /** Sin mayúsculas ni tildes, para comparar. */
 fun plain(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
-private val Context.dataStore by preferencesDataStore(name = "settings")
+internal val Context.dataStore by preferencesDataStore(name = "settings")
 
 /** Perfiles y sus ajustes. Todo vive en el equipo; nada se sube a la nube. */
 class ProfileStore(private val context: Context) {
@@ -113,25 +75,23 @@ class ProfileStore(private val context: Context) {
 
     suspend fun setActive(id: String) = edit { it.copy(activeId = id) }
 
-    /** Ver [ProfilesState.used]. */
-    suspend fun use(name: String, mine: String?, favorites: List<String>?, at: Long, claimed: Set<String>): Used {
-        lateinit var result: Used
-        edit { s -> s.used(name, mine, favorites, at, claimed).also { result = it }.state }
-        return result
+    /** Persona nueva; queda usando la TV. */
+    suspend fun add(p: Profile) = edit { it.copy(profiles = it.profiles + p, activeId = p.id, onboarded = true) }
+
+    /** La última no se borra: la TV siempre necesita dónde guardar. */
+    suspend fun remove(id: String) = edit { s ->
+        if (s.profiles.size < 2) return@edit s
+        val left = s.profiles.filter { it.id != id }
+        s.copy(profiles = left, activeId = if (s.activeId == id) left.first().id else s.activeId)
     }
 
-    suspend fun setLook(id: String, look: PhoneLook) = change(id) { it.copy(look = look) }
-
-    /** version = 0 quita la foto. */
-    suspend fun setAvatar(id: String, version: Long) = change(id) { it.copy(avatarVersion = version) }
-
-    /** Termina la primera vez. Sin móvil hace falta un perfil donde guardar: queda sin nombre y lo adopta el primer móvil. */
+    /** Termina la primera vez sin poner un nombre: hace falta un perfil donde guardar. */
     suspend fun completeOnboarding() = edit { s ->
         if (s.profiles.isNotEmpty()) s.copy(onboarded = true)
         else Profile(UUID.randomUUID().toString(), "", 0).let { ProfilesState(listOf(it), it.id, onboarded = true) }
     }
 
-    private suspend fun change(id: String, transform: (Profile) -> Profile) = edit { s ->
+    suspend fun change(id: String, transform: (Profile) -> Profile) = edit { s ->
         s.copy(profiles = s.profiles.map { if (it.id == id) transform(it) else it })
     }
 
@@ -156,8 +116,6 @@ class ProfileStore(private val context: Context) {
                 backgroundVersion = o.optLong("bgVersion", 0),
                 avatarVersion = o.optLong("avatarVersion", 0),
                 look = PhoneLook.restore(o.optString("look")),
-                favorites = o.optInt("favorites", FAVORITES),
-                favoritesAt = o.optLong("favoritesAt", 0),
                 settings = UserSettings.fromJson(o.optJSONObject("settings")),
             )
         }
@@ -175,8 +133,6 @@ class ProfileStore(private val context: Context) {
                     .put("bgVersion", it.backgroundVersion)
                     .put("avatarVersion", it.avatarVersion)
                     .put("look", it.look?.json ?: "")
-                    .put("favorites", it.favorites)
-                    .put("favoritesAt", it.favoritesAt)
                     .put("settings", it.settings.toJson()),
             )
         }

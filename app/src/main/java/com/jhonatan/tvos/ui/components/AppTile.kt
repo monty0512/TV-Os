@@ -50,7 +50,7 @@ enum class TileName { ALWAYS, FOCUSED, NEVER }
 
 /**
  * App como imagen horizontal; la elegida crece. [width] null = todo el ancho disponible.
- * [grabbed] = se está moviendo en la edición.
+ * [grabbed] = se está moviendo: queda levantada.
  */
 @Composable
 fun AppTile(
@@ -121,7 +121,7 @@ private fun Tile(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9)
                 .grow(focused, 1.09f)
-                .graphicsLayer { rotationZ = if (grabbed) -3f else 0f }
+                .graphicsLayer { translationY = if (grabbed) -8.dp.toPx() else 0f }
                 .focusRing(focused || grabbed, Corner, gap = 0.dp)
                 .clip(RoundedCornerShape(Corner))
                 .semantics { contentDescription = label }

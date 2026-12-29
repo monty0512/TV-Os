@@ -14,8 +14,8 @@ android {
         applicationId = "com.jhonatan.tvos"
         minSdk = 29 // Android 10: MiTV-MOOQ0
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.4.0"
+        versionCode = 25
+        versionName = "1.5.0"
         resourceConfigurations += listOf("es", "en")
     }
 
@@ -102,7 +102,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
-    // Solo para dibujar el código QR del fondo desde el móvil.
+    // Solo para dibujar el código QR para enviar una foto desde el celular.
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")

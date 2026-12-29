@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Teclas del mando (≡), apagar pantalla y puntero del móvil. No recibe eventos de contenido;
-     canRetrieveWindowContent solo se usa para saber qué elemento hay bajo el puntero al pulsar. -->
+<!-- Teclas del mando (≡), apagar pantalla y panel encima de las apps. No puede leer el contenido de la pantalla:
+     de los cambios de ventana solo usa qué app es, para decir su nombre en el panel. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeAnnouncement"
+    android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRequestFilterKeyEvents"
-    android:canPerformGestures="true"
     android:canRequestFilterKeyEvents="true"
-    android:canRetrieveWindowContent="true"
+    android:canRetrieveWindowContent="false"
     android:description="@string/a11y_description"
-    android:notificationTimeout="1000" />
+    android:notificationTimeout="200" />

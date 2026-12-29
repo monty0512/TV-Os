@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.system.SleepTimer
+import com.jhonatan.tvos.ui.components.Action
+import com.jhonatan.tvos.ui.components.ActionKind
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.focusRing
 import com.jhonatan.tvos.ui.components.remoteClickable
@@ -97,8 +99,8 @@ fun TimerDialog(remaining: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Action(stringResource(if (running) R.string.timer_change else R.string.timer_start), t.accent, t.onAccent, Modifier.focusRequester(accept), confirm)
-                        if (running) Action(stringResource(R.string.timer_cancel), Color(0xFFFF453A).copy(alpha = 0.18f), if (t.isDark) Color(0xFFFF8D86) else Color(0xFFC62828), Modifier) { onSet(0) }
+                        Action(stringResource(if (running) R.string.timer_change else R.string.timer_start), ActionKind.MAIN, Modifier.fillMaxWidth().focusRequester(accept), onClick = confirm)
+                        if (running) Action(stringResource(R.string.timer_cancel), ActionKind.DANGER, Modifier.fillMaxWidth()) { onSet(0) }
                     }
                 }
                 TvText(stringResource(if (running) R.string.timer_hint_change else R.string.timer_hint_start), 13.sp, color = t.fgMuted, modifier = Modifier.padding(top = 4.dp))
@@ -164,14 +166,4 @@ private fun Wheel(value: Int, max: Int, unit: String, modifier: Modifier, onChan
             Glyph(R.drawable.ic_chevron, 16.dp, t.fg, Modifier.align(Alignment.BottomCenter).graphicsLayer { rotationZ = 90f })
         }
     }
-}
-
-@Composable
-private fun Action(text: String, color: Color, textColor: Color, modifier: Modifier, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier.fillMaxWidth().height(46.dp).focusRing(focused, 14.dp).background(color, RoundedCornerShape(14.dp)).semantics { contentDescription = text }
-            .remoteClickable(onClick = onClick, onFocus = { focused = it }),
-        contentAlignment = Alignment.Center,
-    ) { TvText(text, 15.sp, weight = FontWeight.Bold, color = textColor) }
 }

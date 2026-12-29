@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.jhonatan.tvos.data.PhoneTheme
+import com.jhonatan.tvos.data.ThemeColors
 import com.jhonatan.tvos.data.ThemeMode
 import com.jhonatan.tvos.data.ThemeWay
 import com.jhonatan.tvos.data.UserSettings
@@ -67,7 +67,7 @@ data class TvColors(
 )
 
 /** Los del tema del móvil si ya llegó; si no, los de la TV. */
-fun tvColors(s: UserSettings, hour: Int, theme: PhoneTheme? = null): TvColors {
+fun tvColors(s: UserSettings, hour: Int, theme: ThemeColors? = null): TvColors {
     if (theme != null) return phoneColors(theme, s.highContrast)
     val dark = when (s.theme) {
         ThemeMode.DARK -> true
@@ -94,7 +94,7 @@ fun tvColors(s: UserSettings, hour: Int, theme: PhoneTheme? = null): TvColors {
     )
 }
 
-private fun phoneColors(p: PhoneTheme, highContrast: Boolean): TvColors {
+private fun phoneColors(p: ThemeColors, highContrast: Boolean): TvColors {
     val fg = Color(p.text)
     val bg = Color(p.colors[p.colors.size / 2])
     // Las tarjetas del móvil dejan ver el fondo; en la TV van también sobre imágenes, así que se mezclan con él.
@@ -119,7 +119,7 @@ private fun phoneColors(p: PhoneTheme, highContrast: Boolean): TvColors {
 }
 
 /** Fondo del tema, sin su foto. */
-fun PhoneTheme.brush(): Brush {
+fun ThemeColors.brush(): Brush {
     if (colors.size == 1) return SolidColor(Color(colors[0]))
     val stops = arrayOf(0f to Color(colors[0]), 0.52f to Color(colors[1]), 1f to Color(colors[2]))
     if (way == ThemeWay.CENTRE) return Brush.radialGradient(*stops)

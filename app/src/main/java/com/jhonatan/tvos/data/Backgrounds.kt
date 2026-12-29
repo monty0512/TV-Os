@@ -6,15 +6,17 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 
-/** Qué se envía desde el móvil: fondo 16:9 o foto de perfil cuadrada. */
+/** Fondo 16:9 (de versiones anteriores) o foto de perfil cuadrada. */
 enum class PhotoKind(val folder: String, val width: Int, val height: Int) {
     BACKGROUND("backgrounds", 1280, 720),
     AVATAR("avatars", 320, 320),
 }
 
-/** Fotos enviadas desde el móvil: un JPG por perfil y tipo en el almacenamiento interno de la app. */
+/** Fotos de las personas y de sus temas, en el almacenamiento interno de la app. */
 object Backgrounds {
 
     fun file(context: Context, kind: PhotoKind, profileId: String) =
@@ -28,25 +30,27 @@ object Backgrounds {
 
     private fun themeFolder(context: Context) = File(context.filesDir, "themes").apply { mkdirs() }
 
-    /** Foto de fondo de un tema del móvil; se guarda por su huella y la comparten los temas que la usen. */
+    /** Foto de fondo de un tema; se guarda por su huella. */
     fun themePhoto(context: Context, sha: String) = File(themeFolder(context), "$sha.jpg")
 
-    fun saveThemePhoto(context: Context, sha: String, bytes: ByteArray): Boolean {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth !in 1..MAX_THEME_PX || bounds.outHeight !in 1..MAX_THEME_PX) return false
+    /** Recorta la foto a la pantalla y la guarda. Devuelve su huella, los tres colores que la resumen y el principal; null si no es una imagen. */
+    fun saveThemePhoto(context: Context, bytes: ByteArray): Triple<String, List<Int>, Int>? {
+        val photo = decode(bytes, PhotoKind.BACKGROUND) ?: return null
+        val jpeg = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
+        val sha = MessageDigest.getInstance("SHA-256").digest(jpeg).joinToString("") { "%02x".format(it) }
         val file = themePhoto(context, sha)
         val part = File(file.path + ".tmp")
-        part.writeBytes(bytes)
-        return part.renameTo(file)
+        part.writeBytes(jpeg)
+        if (!part.renameTo(file)) return null
+        val tiny = Bitmap.createScaledBitmap(photo, 24, 24, true)
+        val (tones, accent) = photoColors(IntArray(24 * 24).also { tiny.getPixels(it, 0, 24, 0, 0, 24, 24) })
+        return Triple(sha, tones, accent)
     }
 
-    /** Borra las fotos que ya no usa ningún perfil. */
+    /** Borra las fotos que ya no usa ningún tema. */
     fun keepThemePhotos(context: Context, used: Set<String>) {
         themeFolder(context).listFiles()?.forEach { if (it.name.removeSuffix(".jpg") !in used) it.delete() }
     }
-
-    private const val MAX_THEME_PX = 2_600
 
     fun delete(context: Context, kind: PhotoKind, profileId: String) {
         file(context, kind, profileId).delete()
@@ -57,13 +61,19 @@ object Backgrounds {
      * (16:9 o cuadrada) y reducida a su tamaño. Devuelve false si los bytes no son una imagen.
      */
     fun save(context: Context, kind: PhotoKind, profileId: String, bytes: ByteArray): Boolean {
+        val photo = decode(bytes, kind) ?: return false
+        file(context, kind, profileId).outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        return true
+    }
+
+    private fun decode(bytes: ByteArray, kind: PhotoKind): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= kind.width && bounds.outHeight / (sample * 2) >= kind.height) sample *= 2
         var bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return false
+            ?: return null
 
         val rotation = runCatching {
             when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
@@ -84,8 +94,6 @@ object Backgrounds {
             bitmap.width to (bitmap.width / targetRatio).toInt()
         }
         val cropped = Bitmap.createBitmap(bitmap, (bitmap.width - cw) / 2, (bitmap.height - ch) / 2, cw, ch)
-        val scaled = Bitmap.createScaledBitmap(cropped, kind.width, kind.height, true)
-        file(context, kind, profileId).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-        return true
+        return Bitmap.createScaledBitmap(cropped, kind.width, kind.height, true)
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,8 @@ import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.WeatherNow
 import com.jhonatan.tvos.ui.components.AppFace
 import com.jhonatan.tvos.ui.components.AppTile
+import com.jhonatan.tvos.ui.components.MoveArrows
+import com.jhonatan.tvos.ui.components.moveKeys
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.TileName
 import com.jhonatan.tvos.ui.components.focusRing
@@ -81,9 +84,12 @@ data class Hero(val items: List<ShelfItem>, val watching: Boolean)
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
-    apps: List<TvApp>,
-    /** Cuántas favoritas caben en la barra: "Apps por fila" de Ajustes. */
+    /** Las favoritas, con la que se mueve ya en su sitio nuevo. */
+    bar: List<TvApp>,
+    /** Cuántas caben en la barra. */
     columns: Int,
+    /** App que se está moviendo; null = ninguna. */
+    moving: String?,
     /** App elegida en la barra; null = la primera. */
     selected: String?,
     onSelect: (String) -> Unit,
@@ -102,11 +108,12 @@ fun HomeScreen(
     onArt: (TvApp?, ShelfItem?) -> Unit,
     onLaunch: (TvApp) -> Unit,
     onOpenProgram: (ShelfItem) -> Unit,
-    onEdit: (TvApp) -> Unit,
+    onTake: (TvApp) -> Unit,
+    onStep: (Int) -> Unit,
+    onDrop: () -> Unit,
     onDown: () -> Unit,
 ) {
-    val bar = apps.take(columns)
-    val place = bar.indexOfFirst { it.packageName == selected }.coerceAtLeast(0)
+    val place = bar.indexOfFirst { it.packageName == (moving ?: selected) }.coerceAtLeast(0)
     val app = bar.getOrNull(place)
     val shown = remember(app, hero) { app?.let(hero) ?: Hero(emptyList(), false) }
     val items = shown.items
@@ -118,10 +125,16 @@ fun HomeScreen(
     val down by rememberUpdatedState(onDown)
     LaunchedEffect(app, item) { onArt(app, item) }
     // Al pulsar Inicio (o al cargar o volver): foco en la app elegida.
-    LaunchedEffect(homeEvents, apps.isNotEmpty()) {
-        if (apps.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(homeEvents, bar.isNotEmpty()) {
+        if (bar.isEmpty()) return@LaunchedEffect
         withFrameNanos { }
         runCatching { tiles[place].requestFocus() }
+    }
+    // El foco va con la que se mueve.
+    var wasMoving by remember { mutableStateOf(false) }
+    LaunchedEffect(place, moving) {
+        if (moving != null || wasMoving) runCatching { tiles[place].requestFocus() }
+        wasMoving = moving != null
     }
     // Lo de la app va pasando solo mientras el título no está elegido.
     LaunchedEffect(items, at, reading) {
@@ -148,6 +161,10 @@ fun HomeScreen(
                 },
         ) {
             when {
+                moving != null && app != null -> Column(Modifier.padding(start = SidePadding, top = 296.dp)) {
+                    TvText(stringResource(R.string.moving_title, app.label), 20.sp, weight = FontWeight.Bold)
+                    TvText(stringResource(R.string.moving_hint_bar), 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+                }
                 app == null -> Column(Modifier.padding(start = SidePadding, top = 42.dp).widthIn(max = 560.dp)) {
                     TvText(greeting(profile?.name.orEmpty()), 40.sp, weight = FontWeight.ExtraBold, maxLines = 2)
                 }
@@ -195,17 +212,22 @@ fun HomeScreen(
                     } else detail(item)?.let { TvText(it, 16.sp, weight = FontWeight.Medium, maxLines = 2) }
                 }
             }
-            if (items.size > 1) Row(Modifier.align(Alignment.TopCenter).padding(top = 386.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (items.size > 1 && moving == null) Row(Modifier.align(Alignment.TopCenter).padding(top = 386.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items.indices.forEach {
                     Box(Modifier.width(if (it == at) 20.dp else 6.dp).height(6.dp).background(Color.White.copy(alpha = if (it == at) 1f else 0.5f), RoundedCornerShape(3.dp)))
                 }
             }
             Panel(Modifier.align(Alignment.TopCenter).padding(start = 28.dp, end = 28.dp, top = 406.dp).fillMaxWidth().height(108.dp), alpha = 0.76f) {
                 Row(
-                    Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 20.dp).onPreviewKeyEvent { event ->
+                    Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 20.dp).moveKeys(moving != null, { dx, _ -> onStep(dx) }, onDrop).onPreviewKeyEvent { event ->
                         val n = event.nativeKeyEvent
-                        if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
-                        if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) onDown()
+                        // ▶ en la última app abre el panel: queda justo encima.
+                        val go = when {
+                            n.keyCode == NativeKeyEvent.KEYCODE_DPAD_DOWN -> onDown
+                            n.keyCode == NativeKeyEvent.KEYCODE_DPAD_RIGHT && place == bar.lastIndex -> onMenu
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) go()
                         true
                     },
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -213,16 +235,21 @@ fun HomeScreen(
                     repeat(columns) { i ->
                         // Con cinco por fila, algo más pequeñas: al crecer no tocan el borde de la barra.
                         Box(Modifier.weight(1f).padding(horizontal = if (columns < 6) 8.dp else 0.dp)) {
+                            // Cada sitio con su clave: al cerrar lo que haya encima, el foco vuelve al que era.
                             bar.getOrNull(i)?.let { a ->
-                                AppTile(
-                                    a, null, onClick = { onLaunch(a) }, onLongClick = { onEdit(a) }, name = TileName.NEVER,
-                                    onFocused = { onSelect(a.packageName) }, modifier = Modifier.focusProperties { if (i == bar.lastIndex) right = FocusRequester.Cancel }.focusRequester(tiles[i]),
-                                )
+                                key(i) {
+                                    val grabbed = a.packageName == moving
+                                    AppTile(
+                                        a, null, onClick = { if (moving != null) onDrop() else onLaunch(a) }, onLongClick = { onTake(a) }, name = TileName.NEVER, grabbed = grabbed,
+                                        onFocused = { onSelect(a.packageName) }, modifier = Modifier.focusRequester(tiles[i]),
+                                    )
+                                    if (grabbed) MoveArrows(vertical = false)
+                                }
                             }
                         }
                     }
                 }
-                if (loading && apps.isEmpty()) TvText(stringResource(R.string.loading_apps), 15.sp, modifier = Modifier.align(Alignment.Center))
+                if (loading && bar.isEmpty()) TvText(stringResource(R.string.loading_apps), 15.sp, modifier = Modifier.align(Alignment.Center))
             }
             StatusPill(weather, profile, Modifier.focusProperties { if (bar.isNotEmpty()) this.down = tiles[place] }.focusRequester(pill), onMenu)
         }

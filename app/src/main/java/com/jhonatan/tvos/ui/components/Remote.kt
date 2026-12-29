@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -41,6 +42,11 @@ private val SELECT_KEYS = setOf(
     NativeKeyEvent.KEYCODE_NUMPAD_ENTER,
 )
 
+/** Lo último que tuvo el foco en una pantalla, para volver a ello al cerrar lo que se abrió encima. */
+class LastFocus { var at: FocusRequester? = null }
+
+val LocalLastFocus = staticCompositionLocalOf<LastFocus?> { null }
+
 /**
  * Elemento enfocable con el mando: OK = clic, mantener OK = pulsación larga.
  * También responde a ratón/táctil: el puntero del móvil enfoca lo que tiene debajo.
@@ -53,9 +59,13 @@ fun Modifier.remoteClickable(
     // [0] = se vio ACTION_DOWN aquí, [1] = ya se disparó la pulsación larga
     val state = remember { BooleanArray(2) }
     val self = remember { FocusRequester() }
+    val last = LocalLastFocus.current
     this
         .focusRequester(self)
-        .onFocusChanged { onFocus(it.isFocused) }
+        .onFocusChanged {
+            if (it.isFocused) last?.at = self
+            onFocus(it.isFocused)
+        }
         .focusable()
         .onPreviewKeyEvent { event ->
             val native = event.nativeKeyEvent

@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -20,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -41,7 +39,6 @@ import com.jhonatan.tvos.ui.components.Margin
 import com.jhonatan.tvos.ui.components.TvTextField
 import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.home.WatchCard
-import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 
 /** Busca en las apps instaladas y en lo que quedó a medias. No busca dentro de las apps: no lo permiten. */
@@ -55,7 +52,6 @@ fun SearchScreen(
     onLaunch: (TvApp) -> Unit,
     onOpenProgram: (ShelfItem) -> Unit,
 ) {
-    val t = LocalTv.current
     var query by rememberSaveable { mutableStateOf("") }
     val wanted = plain(query.trim())
     val foundApps = remember(wanted, apps) { apps.filter { wanted in plain(it.label) } }
@@ -110,12 +106,5 @@ fun SearchScreen(
         if (foundApps.isEmpty() && foundItems.isEmpty() && wanted.isNotEmpty()) TvText(
             stringResource(R.string.search_none, query.trim()), 17.sp, modifier = Modifier.padding(start = SidePadding, top = 110.dp),
         )
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(start = SidePadding, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Glyph(R.drawable.ic_phone, 18.dp, t.fgMuted)
-            TvText(stringResource(R.string.search_phone), 14.sp, color = t.fgMuted)
-        }
     }
 }

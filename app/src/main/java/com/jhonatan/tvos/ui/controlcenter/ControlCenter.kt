@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +62,8 @@ import com.jhonatan.tvos.system.SleepTimer
 import com.jhonatan.tvos.system.SystemSettings
 import com.jhonatan.tvos.system.Volume
 import com.jhonatan.tvos.ui.components.Glyph
-import com.jhonatan.tvos.ui.components.ProfileAvatar
+import com.jhonatan.tvos.ui.components.NewPerson
+import com.jhonatan.tvos.ui.components.PersonFace
 import com.jhonatan.tvos.ui.components.TvSlider
 import com.jhonatan.tvos.ui.components.displayName
 import com.jhonatan.tvos.ui.components.focusRing
@@ -82,9 +85,12 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ControlCenter(
-    profile: Profile?,
-    /** El móvil de esa persona tiene la app abierta. */
-    near: Boolean,
+    people: List<Profile>,
+    active: Profile?,
+    /** OK sobre otra persona: pasa a usar la TV. */
+    onPerson: (Profile) -> Unit,
+    onEditPerson: (Profile) -> Unit,
+    onNewPerson: () -> Unit,
     section: Section,
     onSection: (Section) -> Unit,
     onClose: () -> Unit,
@@ -95,7 +101,6 @@ fun ControlCenter(
     val scope = rememberCoroutineScope()
     val fallback = stringResource(R.string.profile_default)
     val current = remember { FocusRequester() }
-    val volumeRow = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         runCatching { current.requestFocus() }
@@ -104,7 +109,6 @@ fun ControlCenter(
     var freedMb by remember { mutableStateOf<Int?>(null) }
     var freeMb by remember { mutableIntStateOf(Memory.availableMb(context)) }
     var sleepMin by remember { mutableIntStateOf(SleepTimer.remainingMinutes(context)) }
-    // También cambia desde el móvil y con el paso del tiempo.
     LaunchedEffect(Unit) {
         while (true) {
             delay(1_000)
@@ -149,23 +153,27 @@ fun ControlCenter(
             alpha = 0.98f,
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(Modifier.height(46.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (profile != null) ProfileAvatar(profile, 36.dp, fallback)
-                    Column(Modifier.weight(1f)) {
-                        TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (near) Box(Modifier.size(7.dp).background(Color(0xFF3ECF8E), CircleShape))
-                            TvText(stringResource(if (near) R.string.phone_near else R.string.phone_away), 12.sp, color = t.fgMuted)
+                var pointed by remember { mutableStateOf<Profile?>(null) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        people.forEach { p ->
+                            key(p.id) {
+                                val name = p.displayName(fallback)
+                                Face(name, p.id == active?.id) { m -> PersonFace(p, 44.dp, p.id == active?.id, name, m, { if (it) pointed = p else if (pointed?.id == p.id) pointed = null }, { onEditPerson(p) }) { if (p.id == active?.id) onEditPerson(p) else onPerson(p) } }
+                            }
                         }
+                        Face(stringResource(R.string.person_add), false) { m -> NewPerson(44.dp, m, onClick = onNewPerson) }
                     }
-                    Round(R.drawable.ic_power, stringResource(R.string.cc_power_off), Modifier.focusProperties { down = volumeRow }) {
+                    Round(R.drawable.ic_power, stringResource(R.string.cc_power_off), Modifier) {
                         if (!Power.turnOff(context)) powerMissing = true
                     }
                 }
+                // Siempre ocupa su línea: al mover el foco no salta lo de abajo.
+                Hint(pointed, active, fallback)
                 if (powerMissing) TvText(stringResource(R.string.cc_power_unavailable), 13.sp, color = Color(0xFFFF9F0A), maxLines = 4, modifier = Modifier.padding(top = 6.dp))
                 TvSlider(
                     stringResource(R.string.cc_volume), volume, 0, max, 1,
-                    Modifier.padding(vertical = 8.dp).fillMaxWidth().height(44.dp).background(t.tile, RoundedCornerShape(14.dp)).focusRequester(volumeRow),
+                    Modifier.padding(top = 5.dp, bottom = 7.dp).fillMaxWidth().height(40.dp).background(t.tile, RoundedCornerShape(14.dp)),
                     onChange = { Volume.setPercent(context, (it * 100 + max / 2) / max) },
                     // OK en el volumen: silencia.
                     onClick = {
@@ -175,12 +183,12 @@ fun ControlCenter(
                 ) { Glyph(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, 20.dp, t.fg) }
                 Section.entries.forEach { s ->
                     val name = stringResource(s.label)
-                    MenuRow(name, 40.dp, { onSection(s) }, if (s == section) Modifier.focusRequester(current) else Modifier, s == section) { fg ->
+                    MenuRow(name, 36.dp, { onSection(s) }, if (s == section) Modifier.focusRequester(current) else Modifier, s == section) { fg ->
                         Glyph(s.icon, 21.dp, fg)
                         TvText(name, 15.5.sp, weight = FontWeight.SemiBold, color = fg)
                     }
                 }
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Quick(R.drawable.ic_clock, stringResource(R.string.cc_sleep), if (sleepMin > 0) duration(sleepMin) else stringResource(R.string.cc_sleep_off), 0xFF8F7BFF, 0xFF5B45D6, Modifier.focusRequester(timer)) {
                         // Sin el servicio de accesibilidad no se podría apagar.
                         if (Power.isAvailable(context) || sleepMin > 0) choosing = true else powerMissing = true
@@ -216,7 +224,7 @@ fun ControlCenter(
                     }
                 }
                 inputs.chunked(4).forEachIndexed { i, line ->
-                    Row(Modifier.padding(top = if (i == 0) 12.dp else 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.padding(top = if (i == 0) 9.dp else 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         line.forEach { input ->
                             Chip(input.label, Modifier.weight(1f)) {
                                 Inputs.open(context, input)
@@ -242,8 +250,26 @@ fun ControlCenter(
     }
 }
 
+/** Qué hace OK sobre la persona señalada. Va aparte: dentro del panel, al cambiar rehacía las filas de abajo y se perdía el foco. */
 @Composable
-private fun Chip(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun Hint(pointed: Profile?, active: Profile?, fallback: String) {
+    val text = when (pointed?.id) {
+        null -> ""
+        active?.id -> stringResource(R.string.person_hint_edit)
+        else -> stringResource(R.string.person_hint_switch, pointed.displayName(fallback))
+    }
+    TvText(text, 11.5.sp, color = LocalTv.current.fgMuted, modifier = Modifier.padding(start = 4.dp))
+}
+
+/** Cara con su nombre debajo. */
+@Composable
+private fun Face(name: String, active: Boolean, face: @Composable (Modifier) -> Unit) = Column(Modifier.width(62.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    face(Modifier)
+    TvText(name, 12.sp, weight = FontWeight.SemiBold, color = if (active) LocalTv.current.fg else LocalTv.current.fgMuted, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+internal fun Chip(text: String, modifier: Modifier, onClick: () -> Unit) {
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
     Box(
@@ -254,7 +280,7 @@ private fun Chip(text: String, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Round(@DrawableRes icon: Int, text: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun Round(@DrawableRes icon: Int, text: String, modifier: Modifier, onClick: () -> Unit) {
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
     val red = if (t.isDark) Color(0xFFFF8D86) else Color(0xFFC62828)
@@ -267,15 +293,15 @@ private fun Round(@DrawableRes icon: Int, text: String, modifier: Modifier, onCl
 
 /** Ajuste rápido: botón de color con su nombre y su valor debajo. */
 @Composable
-private fun RowScope.Quick(@DrawableRes icon: Int, title: String, value: String, from: Long, to: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun RowScope.Quick(@DrawableRes icon: Int, title: String, value: String, from: Long, to: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            modifier.fillMaxWidth().height(46.dp).focusRing(focused, 13.dp, gap = 0.dp).background(Brush.verticalGradient(listOf(Color(from), Color(to))), RoundedCornerShape(13.dp))
+            modifier.fillMaxWidth().height(42.dp).focusRing(focused, 13.dp, gap = 0.dp).background(Brush.verticalGradient(listOf(Color(from), Color(to))), RoundedCornerShape(13.dp))
                 .semantics { contentDescription = title }.remoteClickable(onClick = onClick, onFocus = { focused = it }),
             contentAlignment = Alignment.Center,
         ) { Glyph(icon, 22.dp, Color.White) }
-        TvText(title, 11.5.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
-        TvText(value, 11.sp, color = LocalTv.current.fgMuted)
+        TvText(title, 11.5.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        if (value.isNotEmpty()) TvText(value, 11.sp, color = LocalTv.current.fgMuted)
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,10 +44,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.Backgrounds
 import com.jhonatan.tvos.data.Images
 import com.jhonatan.tvos.data.PhotoKind
 import com.jhonatan.tvos.data.Profile
+import com.jhonatan.tvos.data.colorsAt
+import com.jhonatan.tvos.data.on
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.ProfileColors
 import com.jhonatan.tvos.ui.theme.TvText
@@ -61,11 +68,13 @@ fun ProfileAvatar(profile: Profile, size: Dp, fallbackName: String, modifier: Mo
     val uri = Backgrounds.uri(context, PhotoKind.AVATAR, profile)
     var photo by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(uri) { photo = uri?.let { Images.load(context, it, PhotoKind.AVATAR.width, PhotoKind.AVATAR.height) } }
+    // El color de la persona sale de su tema (el de día, si tiene dos).
+    val accent = remember(profile.settings.pick, profile.settings.ownThemes, profile.look) { profile.colorsAt(12)?.accent }
     Box(
         modifier
             .size(size)
             .clip(shape)
-            .background(ProfileColors.getOrElse(profile.color) { ProfileColors[0] }),
+            .background(accent?.let { Color(it) } ?: ProfileColors.getOrElse(profile.color) { ProfileColors[0] }),
         contentAlignment = Alignment.Center,
     ) {
         val image = photo
@@ -76,10 +85,40 @@ fun ProfileAvatar(profile: Profile, size: Dp, fallbackName: String, modifier: Mo
                 text = profile.displayName(fallbackName).take(1).uppercase(),
                 size = (size.value * 0.42f).sp,
                 weight = FontWeight.SemiBold,
-                color = Color.White,
+                color = accent?.let { Color(on(it)) } ?: Color.White,
             )
         }
     }
+}
+
+/** Persona que se puede elegir. El aro del color principal es la que usa la TV; el blanco, el foco. */
+@Composable
+fun PersonFace(profile: Profile, size: Dp, active: Boolean, description: String, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val t = LocalTv.current
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier.focusRing(focused, size / 2, gap = 1.dp).then(if (active && !focused) Modifier.border(2.dp, t.accent, CircleShape) else Modifier)
+            .semantics { contentDescription = description }
+            .remoteClickable(onClick = onClick, onLongClick = onLongClick, onFocus = {
+                focused = it
+                onFocus(it)
+            }).padding(if (active) 4.dp else 0.dp),
+    ) { ProfileAvatar(profile, if (active) size - 8.dp else size, description) }
+}
+
+@Composable
+fun NewPerson(size: Dp, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+    val t = LocalTv.current
+    val name = stringResource(R.string.person_new)
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier.size(size).focusRing(focused, size / 2, gap = 1.dp).background(t.fg.copy(alpha = 0.12f), CircleShape).semantics { contentDescription = name }
+            .remoteClickable(onClick = onClick, onFocus = {
+                focused = it
+                onFocus(it)
+            }),
+        contentAlignment = Alignment.Center,
+    ) { Glyph(R.drawable.ic_plus, 22.dp, t.fg) }
 }
 
 /**
@@ -115,7 +154,7 @@ fun TvTextField(
             onDone()
         }),
         modifier = modifier
-            .then(if (pill) Modifier.height(52.dp).focusRing(focused, 26.dp) else Modifier.width(width))
+            .then(if (pill) Modifier.height(52.dp).focusRing(focused, 26.dp) else if (width.isSpecified) Modifier.width(width) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 val n = event.nativeKeyEvent

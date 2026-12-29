@@ -31,6 +31,9 @@ data class ShelfItem(
  */
 class TvContentRepository(private val context: Context) {
 
+    /** Una vez por arranque. */
+    private var countClips = true
+
     fun hasPermission(): Boolean =
         context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
@@ -41,12 +44,19 @@ class TvContentRepository(private val context: Context) {
         // Se recorren todas las filas pero se guardan pocas por app: unas pocas apps (Pluto TV, Viki…)
         // publican cientos de programas y no deben tapar a las demás.
         val perApp = HashMap<String, Int>()
+        val clips = java.util.TreeMap<String, Int>()
         val items = query(TvContract.PreviewPrograms.CONTENT_URI, PREVIEW_COLUMNS) { c ->
             val pkg = c.string("package_name") ?: return@query null
+            // Cuáles traen un vídeo de vista previa y de dónde: solo el servidor, sin títulos ni direcciones.
+            if (countClips) c.string("preview_video_uri")?.let { uri -> clips.merge("$pkg ${Uri.parse(uri).let { "${it.scheme}://${it.host}" }}", 1, Int::plus) }
             if ((perApp[pkg] ?: 0) >= MAX_PER_APP) return@query null
             val channel = c.long("channel_id")
             if (browsable != null && channel != null && channel !in browsable) return@query null
             c.toItem()?.also { perApp[pkg] = (perApp[pkg] ?: 0) + 1 }
+        }
+        if (countClips) {
+            countClips = false
+            Log.i(TAG, "preview videos=${clips.values.sum()} $clips")
         }
         Log.i(TAG, "preview programs=${items.size} apps=${perApp.toSortedMap()}")
         items.groupBy { it.packageName }
@@ -108,9 +118,9 @@ class TvContentRepository(private val context: Context) {
         private const val MAX_ROWS = 5_000
         private val PREVIEW_COLUMNS = arrayOf(
             "_id", "package_name", "channel_id", "title", "episode_title", "short_description",
-            "poster_art_uri", "thumbnail_uri", "intent_uri", "last_playback_position_millis", "duration_millis",
+            "poster_art_uri", "thumbnail_uri", "intent_uri", "last_playback_position_millis", "duration_millis", "preview_video_uri",
         )
-        private val WATCH_NEXT_COLUMNS = PREVIEW_COLUMNS.filter { it != "channel_id" }.toTypedArray() +
+        private val WATCH_NEXT_COLUMNS = PREVIEW_COLUMNS.filter { it != "channel_id" && it != "preview_video_uri" }.toTypedArray() +
             "last_engagement_time_utc_millis"
         private const val MAX_PER_APP = 6
 

@@ -3,6 +3,7 @@ tools/adb-kit/reports/
 
 # Android Studio / Gradle
 .gradle/
+.kotlin/
 .idea/
 build/
 local.properties

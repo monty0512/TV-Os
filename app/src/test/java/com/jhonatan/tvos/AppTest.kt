@@ -15,7 +15,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -57,10 +59,45 @@ class AppTest {
         shadowOf(context as android.app.Application).grantPermissions("${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         val store = ProfileStore(context)
         runBlocking {
-            store.use("Jhonatan", null, null, 0, emptySet())
+            store.add(com.jhonatan.tvos.data.Profile("j", "Jhonatan", 0))
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Uno").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Uno").assertIsFocused()
+            // Sin salir del Inicio: nueva persona, con su tema, y queda usando la TV.
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNodeWithContentDescription("Nombre").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNode(hasSetTextAction()).performTextInput("Ana")
+            press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+            rule.onNodeWithContentDescription("Tema").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNodeWithContentDescription("Medianoche").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNodeWithContentDescription("Tema").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.onNodeWithContentDescription("Crear").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.waitUntil(5_000) { runBlocking { store.state.first() }.active?.name == "Ana" }
+            assertEquals("sky", runBlocking { store.state.first() }.active?.settings?.pick?.one)
+            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Crear").fetchSemanticsNodes().isEmpty() }
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Uno").assertIsFocused()
+            // Temas: editar una copia, descartarla y no quedarse sin foco.
+            press(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+            rule.onNodeWithContentDescription("Temas").assertIsFocused()
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNodeWithContentDescription("Cielo").assertIsFocused()
+            rule.onRoot().performKeyInput { keyDown(Key.DirectionCenter); advanceEventTime(1_500) }
+            rule.waitForIdle()
+            rule.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Nombre").assertIsFocused()
+            it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Cielo").assertIsFocused()
+            it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Uno").assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
@@ -71,7 +108,7 @@ class AppTest {
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { runBlocking { store.state.first() }.active?.settings?.activeScene != null }
         }
-        assertEquals(1, runBlocking { store.state.first() }.profiles.size)
+        assertEquals(2, runBlocking { store.state.first() }.profiles.size)
     }
 
     private fun press(vararg keys: Int) = keys.forEach { k ->

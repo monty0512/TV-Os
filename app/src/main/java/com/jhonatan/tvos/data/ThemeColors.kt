@@ -5,8 +5,8 @@ import org.json.JSONObject
 
 enum class ThemeWay { DIAGONAL, ACROSS, DOWN, CENTRE }
 
-/** Tema hecho en el móvil. Los colores llegan ya calculados (ARGB): la TV solo los pinta. */
-data class PhoneTheme(
+/** Un tema listo para pintar: colores ya calculados (ARGB). Los de la TV salen de [Theme.colors]. */
+data class ThemeColors(
     val name: String,
     val light: Boolean,
     /** Uno (sólido) o tres (difuminado). */
@@ -27,12 +27,12 @@ data class PhoneTheme(
 ) {
     companion object {
         /** Lanza [JSONException] si falta algo o no tiene la forma acordada. */
-        fun parse(o: JSONObject): PhoneTheme {
+        fun parse(o: JSONObject): ThemeColors {
             val back = o.getJSONObject("fondo")
             val colors = back.getJSONArray("colores").let { a -> List(a.length()) { color(a.getString(it)) } }
             if (colors.size != 1 && colors.size != 3) throw JSONException("colores")
             val photo = if (back.optString("tipo") == "foto") back.getString("foto").also { if (!SHA.matches(it)) throw JSONException("foto") } else null
-            return PhoneTheme(
+            return ThemeColors(
                 name = o.optString("nombre").filterNot(Char::isISOControl).take(40),
                 light = o.getBoolean("claro"),
                 colors = colors.map { it or (0xFF shl 24) },
@@ -68,8 +68,8 @@ data class PhoneTheme(
     }
 }
 
-/** Lo que eligió la persona en su móvil: un tema, o uno de día y otro de noche. */
-data class PhoneLook(val json: String, val auto: Boolean, val day: PhoneTheme, val night: PhoneTheme) {
+/** Tema que envió la app del móvil hasta la 1.4: se sigue viendo hasta que la persona elija otro en la TV. */
+data class PhoneLook(val json: String, val auto: Boolean, val day: ThemeColors, val night: ThemeColors) {
     /** De 7 a 19 h el de día, con el reloj de la TV. */
     fun at(hour: Int) = if (hour in 7..18) day else night
     val photos: Set<String> get() = setOfNotNull(day.photo, night.photo)
@@ -77,8 +77,8 @@ data class PhoneLook(val json: String, val auto: Boolean, val day: PhoneTheme, v
     companion object {
         fun parse(o: JSONObject): PhoneLook {
             val auto = o.optBoolean("auto")
-            val day = PhoneTheme.parse(o.getJSONObject(if (auto) "dia" else "tema"))
-            return PhoneLook(o.toString(), auto, day, if (auto) PhoneTheme.parse(o.getJSONObject("noche")) else day)
+            val day = ThemeColors.parse(o.getJSONObject(if (auto) "dia" else "tema"))
+            return PhoneLook(o.toString(), auto, day, if (auto) ThemeColors.parse(o.getJSONObject("noche")) else day)
         }
 
         fun restore(json: String): PhoneLook? = if (json.isEmpty()) null else runCatching { parse(JSONObject(json)) }.getOrNull()

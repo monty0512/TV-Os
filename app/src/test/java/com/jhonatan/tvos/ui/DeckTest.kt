@@ -19,7 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.jhonatan.tvos.data.Density
-import com.jhonatan.tvos.data.PhoneTheme
+import com.jhonatan.tvos.data.ThemeColors
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.Scene
 import com.jhonatan.tvos.data.SceneId
@@ -37,13 +37,11 @@ import com.jhonatan.tvos.ui.deck.Art
 import com.jhonatan.tvos.ui.deck.Backdrop
 import com.jhonatan.tvos.ui.deck.StatusPill
 import com.jhonatan.tvos.ui.deck.ThemeBackdrop
-import com.jhonatan.tvos.ui.link.LinkPhoneScreen
 import com.jhonatan.tvos.ui.deck.DeckFrame
 import com.jhonatan.tvos.ui.deck.Section
 import com.jhonatan.tvos.ui.home.Hero
 import com.jhonatan.tvos.ui.home.HomeScreen
 import com.jhonatan.tvos.ui.scenes.ScenesScreen
-import com.jhonatan.tvos.ui.settings.PhoneRow
 import com.jhonatan.tvos.ui.settings.SettingsActions
 import com.jhonatan.tvos.ui.settings.SettingsScreen
 import com.jhonatan.tvos.ui.theme.LocalTv
@@ -57,13 +55,32 @@ import org.junit.Rule
 import org.junit.Test
 import com.jhonatan.tvos.system.SleepTimer
 import com.jhonatan.tvos.ui.controlcenter.TimerDialog
-import com.jhonatan.tvos.ui.settings.AppActions
 import com.jhonatan.tvos.data.Images
+import com.jhonatan.tvos.data.AppLayout
+import com.jhonatan.tvos.data.DefaultTheme
+import com.jhonatan.tvos.data.Moving
+import com.jhonatan.tvos.data.Theme
+import com.jhonatan.tvos.data.ThemePick
+import com.jhonatan.tvos.data.BuiltInThemes
+import com.jhonatan.tvos.data.ThemeGroup
+import com.jhonatan.tvos.data.ThemeKind
+import com.jhonatan.tvos.data.layout
+import com.jhonatan.tvos.data.with
+import com.jhonatan.tvos.ui.apps.Drawer
+import com.jhonatan.tvos.ui.apps.MoveActions
+import com.jhonatan.tvos.ui.controlcenter.QuickPanelContent
+import com.jhonatan.tvos.ui.people.PersonActions
+import com.jhonatan.tvos.ui.people.PersonDialog
+import com.jhonatan.tvos.ui.people.PhotoDialog
+import com.jhonatan.tvos.ui.themes.ThemeActions
+import com.jhonatan.tvos.ui.themes.ThemeEditor
+import com.jhonatan.tvos.ui.themes.ThemesScreen
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.focus.focusRequester
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -95,13 +112,15 @@ class DeckTest {
     private var settings by mutableStateOf(UserSettings())
     private var section by mutableStateOf(Section.HOME)
     private var below by mutableStateOf(false)
-    private var hidden by mutableStateOf(emptyList<TvApp>())
-    private var order by mutableStateOf(emptyList<TvApp>())
+    private var moving by mutableStateOf<Moving?>(null)
+    private var preview by mutableStateOf<Theme?>(null)
+    private var installed = emptyList<TvApp>()
+    private val saved get() = settings.layout(installed.map { it.packageName })
+    private fun labels(l: List<String>) = l.map { p -> installed.first { it.packageName == p }.label }
     private var chosen by mutableStateOf<String?>(null)
-    private var grab: String? = null
     private var menu by mutableStateOf(false)
-    private var look: PhoneTheme? = null
-    private val phones = listOf(PhoneRow("a", "Mi 9T", Profile("p", "Jhonatan", 0), true), PhoneRow("b", "Redmi", Profile("q", "Pepi", 4), false))
+    private var look: ThemeColors? = null
+    private val people = listOf(Profile("p", "Jhonatan", 0), Profile("q", "Pepi", 4, UserSettings(pick = ThemePick(one = "cherry"))))
     private var art by mutableStateOf(Art(null, Color(0xFF0A2BD6)))
 
     private fun banner(color: Int) = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.asImageBitmap()
@@ -120,43 +139,52 @@ class DeckTest {
     }
 
     private fun show(start: Section, set: UserSettings = UserSettings(), watching: List<ShelfItem> = items, inside: List<TvApp> = apps) {
-        settings = set
+        settings = set.copy(order = set.order.ifEmpty { inside.map { it.packageName } })
         section = start
-        order = inside
-        val profile = Profile("p", "Jhonatan", 0, settings)
+        installed = inside
         val weather = WeatherNow(19, 2, "Bogotá", 9, 20, sunset = 0, sunrise = 23 * 60)
         rule.setContent {
-            CompositionLocalProvider(LocalTv provides tvColors(settings, 12, look)) {
-                val theme = look
+            val theme = preview?.colors() ?: look
+            val profile = people[0].copy(settings = settings)
+            val l = moving?.layout ?: saved
+            fun of(x: List<String>) = x.map { p -> installed.first { it.packageName == p } }
+            val drawer = Drawer(of(l.favorites), of(l.rest), of(l.hidden), settings.density.columns)
+            val visible = drawer.favorites + drawer.rest
+            fun take(app: TvApp) { moving = Moving.take(app.packageName, saved, settings.density.columns) }
+            fun drop() { settings = settings.with(moving!!.layout); moving = null }
+            CompositionLocalProvider(LocalTv provides tvColors(settings, 12, theme)) {
                 val home = section == Section.HOME && !below
                 if (theme != null && !home) ThemeBackdrop(theme, null) else Backdrop(art)
                 if (theme == null && !home) Box(Modifier.fillMaxSize().background(LocalTv.current.bg.copy(alpha = 0.8f)))
                 DeckFrame(covered = menu) { pill ->
                     when (section) {
-                        Section.SEARCH -> SearchScreen(order, watching, pill, { calls += it.label }, { calls += it.title })
+                        Section.SEARCH -> SearchScreen(visible, watching, pill, { calls += it.label }, { calls += it.title })
                         Section.SCENES -> ScenesScreen(
                             settings, 15,
                             { settings = settings.copy(activeScene = it) },
                             { id, s -> settings = settings.copy(activeScene = id, scenes = settings.scenes + (id to s)) },
                         )
+                        Section.THEMES -> ThemesScreen(null, settings.ownThemes, settings.pick, false, ThemeActions(
+                            { preview = it }, { settings = settings.copy(pick = (settings.pick ?: ThemePick()).with(it.id, false)); calls += it.id }, { calls += "editar ${it.id}" }, { calls += "crear" }, { calls += "sorpresa" },
+                            { settings = settings.copy(pick = (settings.pick ?: ThemePick()).copy(auto = it)) },
+                        ))
                         Section.SETTINGS -> SettingsScreen(
-                            settings, order.drop(6), hidden, true, grab, weather, phones, { settings = it(settings) },
-                            AppActions(
-                                { p, d -> order = order.toMutableList().apply { val i = indexOfFirst { it.packageName == p }; add(i + d, removeAt(i)) } },
-                                { p -> hidden = hidden + order.first { it.packageName == p }; order = order.filter { it.packageName != p } },
-                                { p -> order = order + hidden.first { it.packageName == p }; hidden = hidden.filter { it.packageName != p } },
-                            ),
-                            SettingsActions({ calls += "vincular" }, { calls += "olvidar $it" }),
+                            settings, l.hidden.size, people, profile, 12, weather, { settings = it(settings) },
+                            SettingsActions({ calls += "ocultas" }, { calls += "editar ${it.name}" }, { calls += "nueva" }, { calls += "temas" }),
                         )
-                        Section.HOME -> if (below) AppsScreen(order, watching, inputs, settings.density, { calls += it.label }, { calls += it.title }, { calls += it.label }, { calls += "editar ${it.label}" }, { below = false })
+                        Section.HOME -> if (below) AppsScreen(
+                            drawer, watching, inputs, MoveActions(moving?.app, ::take, { x, y -> moving = moving?.step(x, y) }, ::drop), false,
+                            { calls += it.label }, { calls += it.title }, { calls += it.label }, { below = false },
+                        )
                         else HomeScreen(
-                            order, settings.density.columns, chosen, { chosen = it }, ::hero, true, art.image == null || art.wide, false, 0, profile, weather, pill, { menu = true }, { _, _ -> },
-                            { calls += it.label }, { calls += it.title }, { calls += "editar ${it.label}" }, { below = true },
+                            drawer.favorites, settings.density.columns, moving?.app, chosen, { chosen = it }, ::hero, true, art.image == null || art.wide, false, 0, profile, weather, pill, { menu = true }, { _, _ -> },
+                            { calls += it.label }, { calls += it.title }, ::take, { moving = moving?.step(it, 0) }, ::drop, { below = true },
                         )
                     }
                     if (section != Section.HOME) StatusPill(weather, profile, Modifier.focusRequester(pill)) { menu = true }
                 }
-                if (menu) ControlCenter(profile, true, section, { section = it; below = false; menu = false; calls += it.name }, { menu = false })
+                androidx.activity.compose.BackHandler(moving != null) { moving = null }
+                if (menu) ControlCenter(listOf(profile, people[1]), profile, { calls += "usar ${it.name}" }, { calls += "editar ${it.name}" }, { calls += "nueva" }, section, { section = it; below = false; menu = false; calls += it.name }, { menu = false })
             }
         }
         rule.waitForIdle()
@@ -219,7 +247,7 @@ class DeckTest {
         press(RIGHT, OK)
         assertEquals(items[1].title, calls.last())
         press(DOWN)
-        assertTrue("otro ▼ llega a las apps", rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().config[SemanticsProperties.ContentDescription].single() in names.drop(6))
+        assertTrue("otro ▼ llega a las apps", rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().config[SemanticsProperties.ContentDescription].single() in names.take(6))
         repeat(6) { press(DOWN) }
         shot("3-apps-final")
         repeat(8) { if (below) press(UP) }
@@ -230,7 +258,7 @@ class DeckTest {
     @Test fun abajoSinNadaPendiente() {
         show(Section.HOME, watching = emptyList())
         press(DOWN)
-        focused("Pluto TV")
+        focused("YouTube")
         press(DOWN, UP, UP)
         assertFalse(below)
     }
@@ -248,10 +276,22 @@ class DeckTest {
         shot("4-panel")
         press(UP)
         rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
-        press(UP)
+        press(UP, RIGHT)
         focused("Apagar TV")
-        press(DOWN, DOWN, DOWN, DOWN, DOWN, DOWN)
-        press(RIGHT, RIGHT, RIGHT)
+        press(LEFT)
+        focused("Nueva persona")
+        press(LEFT)
+        focused("Pepi")
+        rule.onNodeWithText("OK cambia a Pepi · Mantén OK para editar").assertExists()
+        shot("4-panel-pepi")
+        press(OK)
+        assertEquals("usar Pepi", calls.last())
+        hold()
+        assertEquals("editar Pepi", calls.last())
+        press(DOWN)
+        rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
+        repeat(6) { press(DOWN) }
+        repeat(3) { press(RIGHT) }
         focused("Imagen")
         press(LEFT, LEFT, LEFT)
         focused("Temporizador")
@@ -261,7 +301,7 @@ class DeckTest {
         focused("Abrir el menú")
         press(DOWN)
         focused("YouTube")
-        press(UP, OK, DOWN, DOWN, DOWN, OK)
+        press(UP, OK, DOWN, DOWN, DOWN, DOWN, OK)
         assertEquals(Section.SETTINGS, section)
     }
 
@@ -358,99 +398,338 @@ class DeckTest {
         focused("Pluto TV")
         shot("2-inicio-7-apps")
         press(RIGHT)
+        assertTrue("▶ en la última abre el panel", menu)
+        press(LEFT)
+        assertFalse(menu)
         focused("Pluto TV")
     }
 
     @Test fun cincoAppsPorFila() {
         show(Section.HOME, UserSettings(density = Density.LARGE))
-        repeat(6) { press(RIGHT) }
+        repeat(4) { press(RIGHT) }
         focused("Max")
         shot("2-inicio-5-apps")
     }
 
+    private fun hold() {
+        rule.onRoot().performKeyInput { keyDown(androidx.compose.ui.input.key.Key(OK.toLong() shl 32)); advanceEventTime(1_500) }
+        rule.waitForIdle()
+        rule.onRoot().performKeyInput { keyUp(androidx.compose.ui.input.key.Key(OK.toLong() shl 32)) }
+        rule.waitForIdle()
+    }
+
     @Test fun ajustes() {
+        look = laguna
         show(Section.SETTINGS)
-        rule.onNode(hasContentDescription("Apps por fila 6") and isFocused()).assertExists()
+        rule.onNode(hasContentDescription("Favoritas en la barra 6") and isFocused()).assertExists()
         shot("9-ajustes")
         press(RIGHT)
         assertEquals("◀ ▶ cambian el valor en la misma fila", Density.COMPACT, settings.density)
         press(DOWN)
-        focused("Pluto TV")
-        press(OK, RIGHT, RIGHT)
-        focused("Pluto TV")
-        assertEquals(listOf("Twitch", "TikTok", "Pluto TV"), order.drop(6).take(3).map { it.label })
-        assertEquals("las favoritas no se tocan", names.take(6), order.take(6).map { it.label })
-        shot("9-ajustes-mover")
-        press(LEFT, LEFT, LEFT)
-        assertEquals("Pluto TV", order[6].label)
-        press(DOWN)
-        focused("Pluto TV")
-        press(OK, DOWN)
-        focused("Ciudad")
-        press(UP)
-        focused("Pluto TV")
-        repeat(20) { press(RIGHT) }
-        focused("Seis")
-        press(OK, LEFT, OK)
-        assertEquals("Seis", order[order.lastIndex - 1].label)
-        shot("9-ajustes-final")
-    }
-
-    @Test fun ocultarYMostrar() {
-        show(Section.SETTINGS)
-        press(DOWN)
-        rule.onRoot().performKeyInput { keyDown(androidx.compose.ui.input.key.Key(OK.toLong() shl 32)); advanceEventTime(3_000) }
-        rule.waitForIdle()
-        rule.onRoot().performKeyInput { keyUp(androidx.compose.ui.input.key.Key(OK.toLong() shl 32)) }
-        rule.waitForIdle()
-        assertEquals("mantener OK oculta una, no también la siguiente", listOf("Pluto TV"), hidden.map { it.label })
-        focused("Twitch")
-        repeat(20) { press(RIGHT) }
-        focused("Pluto TV")
-        shot("9-ajustes-ocultas")
+        focused("Apps ocultas")
         press(OK)
-        assertTrue(hidden.isEmpty())
-    }
-
-    @Test fun moverDesdeElInicio() {
-        grab = "app.12"
-        show(Section.SETTINGS)
-        focused("VLC")
-        press(LEFT)
-        assertEquals("VLC", order[11].label)
-        back()
-        press(LEFT)
-        assertEquals("ya no se mueve", "VLC", order[11].label)
-    }
-
-    @Test fun ajustesDeAbajo() {
-        look = laguna
-        show(Section.SETTINGS)
-        press(DOWN, DOWN)
-        focused("Ciudad")
-        press(OK)
+        assertEquals("ocultas", calls.last())
+        rule.onNodeWithContentDescription("Pepi").performClick()
+        assertEquals("editar Pepi", calls.last())
+        rule.onNodeWithContentDescription("Tema de Jhonatan").performClick()
+        assertEquals("temas", calls.last())
+        rule.onNodeWithContentDescription("Alto contraste").performClick()
+        rule.waitForIdle()
+        assertTrue(settings.highContrast)
+        rule.onNodeWithContentDescription("Ciudad").performClick()
+        rule.waitForIdle()
         rule.onNode(hasSetTextAction() and isFocused()).assertExists()
         rule.onNode(hasSetTextAction()).performTextInput("Cartag")
         rule.waitForIdle()
         shot("9-ajustes-ciudad")
         back()
         focused("Ciudad")
+    }
+
+    @Test fun moverEnLaBarra() {
+        art = Art(picture(1280, 720), Color.Gray)
+        show(Section.HOME)
         press(RIGHT)
-        press(UP, DOWN, RIGHT)
-        shot("9-ajustes-tema")
-        rule.onNodeWithContentDescription("Pepi").performClick()
-        rule.waitForIdle()
-        shot("9-ajustes-desvincular")
-        rule.onNodeWithContentDescription("¿Desvincular a Pepi?").performClick()
-        rule.waitForIdle()
-        assertEquals("olvidar b", calls.last())
-        focused("Vincular otro")
+        hold()
+        assertEquals("app.1", moving?.app)
+        press(RIGHT, RIGHT)
+        focused("Netflix")
+        shot("11-mover-barra")
+        assertTrue("no abre la app", calls.isEmpty())
         press(OK)
-        assertEquals("vincular", calls.last())
-        press(RIGHT)
-        rule.onNodeWithContentDescription("Alto contraste").performClick()
+        assertNull(moving)
+        focused("Netflix")
+        assertEquals(listOf("YouTube", "Disney+", "Prime Video", "Netflix", "Max", "Spotify"), labels(saved.favorites))
+        press(OK)
+        assertEquals("Netflix", calls.last())
+        hold()
+        press(LEFT)
+        back()
+        assertEquals("Atrás la deja donde estaba", "Netflix", labels(saved.favorites)[3])
+        focused("Netflix")
+        press(LEFT, LEFT, LEFT)
+        focused("YouTube")
+    }
+
+    @Test fun organizarEnTodasLasApps() {
+        below = true
+        show(Section.HOME, UserSettings(density = Density.COMPACT))
+        press(DOWN)
+        focused("YouTube")
+        press(DOWN)
+        focused("Twitch")
+        shot("11-apps")
+        hold()
+        focused("Twitch")
+        shot("11-apps-tomada")
+        press(UP, RIGHT)
+        focused("Twitch")
+        shot("11-apps-favorita")
+        press(OK)
+        assertEquals(listOf("YouTube", "Twitch", "Netflix", "Disney+", "Prime Video", "Max", "Spotify"), labels(saved.favorites))
+        assertEquals("la última baja con las demás", "Pluto TV", labels(saved.rest).first())
+        focused("Twitch")
+        // Sacarla de la barra deja un sitio libre.
+        hold()
+        press(DOWN, OK)
+        assertEquals(6, saved.favorites.size)
+        assertEquals("Twitch", labels(saved.rest)[1])
+        shot("11-apps-hueco")
+        // Hasta la última fila: oculta.
+        hold()
+        repeat(6) { press(DOWN) }
+        focused("Twitch")
+        shot("11-apps-oculta")
+        press(OK)
+        assertEquals(listOf("Twitch"), labels(saved.hidden))
+        focused("Twitch")
+        // Desde ahí se recupera.
+        hold()
+        press(UP, OK)
+        assertTrue(saved.hidden.isEmpty())
+        focused("Twitch")
+        assertTrue("nada se abrió", calls.isEmpty())
+    }
+
+    @Test fun reglasAlOrganizar() {
+        val l = AppLayout(listOf("a", "b", "c"), listOf("d", "e", "f", "g"), emptyList())
+        val m = Moving.take("e", l, 3)!!
+        assertEquals("pasar por la barra no la cambia", l, m.step(0, -1).step(0, 1).layout)
+        assertEquals(listOf("a", "e", "b"), m.step(0, -1).layout.favorites)
+        assertEquals(listOf("c", "d", "f", "g"), m.step(0, -1).layout.rest)
+        assertEquals(listOf("e"), m.step(0, 1).step(0, 1).layout.hidden)
+        val s = UserSettings(density = Density.LARGE, favorites = listOf("1", "2", "3", "4", "5", "6", "7"), order = listOf("x", "no-instalada"), hidden = setOf("h", "oculta-no-instalada"))
+        val all = listOf("1", "2", "3", "4", "5", "6", "7", "h", "x", "z")
+        assertEquals(AppLayout(listOf("1", "2", "3", "4", "5"), listOf("x", "6", "7", "z"), listOf("h")), s.layout(all))
+        val moved = s.with(Moving.take("2", s.layout(all), 5)!!.step(1, 0).layout)
+        assertEquals("las que no caben esperan", listOf("1", "3", "2", "4", "5", "6", "7"), moved.copy(density = Density.COMPACT).layout(all).favorites)
+        assertTrue("no-instalada" in moved.order && "oculta-no-instalada" in moved.hidden)
+        val fewer = s.with(Moving.take("2", s.layout(all), 5)!!.step(0, 1).layout)
+        assertEquals("al sacar una queda el sitio libre", listOf("1", "3", "4", "5"), fewer.layout(all).favorites)
+        assertEquals(moved, UserSettings.fromJson(moved.toJson()))
+    }
+
+    @Test fun temas() {
+        show(Section.THEMES, UserSettings(pick = ThemePick()))
+        focused("Medianoche")
+        shot("12-temas")
+        press(UP)
+        rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
-        assertTrue(settings.highContrast)
+        assertEquals("aurora", preview?.id)
+        press(RIGHT, RIGHT)
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        shot("12-temas-laguna")
+        press(OK)
+        assertEquals("lagoon", settings.pick?.one)
+        hold()
+        assertEquals("editar lagoon", calls.last())
+        press(UP)
+        press(UP)
+        press(RIGHT)
+        assertTrue(settings.pick!!.auto)
+        shot("12-temas-dos")
+        press(DOWN)
+        press(OK)
+        assertTrue(calls.last() in listOf("crear", "sorpresa"))
+        repeat(6) { press(DOWN) }
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        shot("12-temas-claros")
+    }
+
+    @Test fun editorDeTemas() {
+        var saved: Theme? = null
+        var closed = false
+        val start = BuiltInThemes.getValue(ThemeGroup.GRADIENT)[4].own("Mi galaxia")
+        rule.setContent { ThemeEditor(start, people[0], apps, { saved = it }, { closed = true }, null) }
+        rule.waitForIdle()
+        focused("Nombre")
+        shot("13-editor")
+        press(DOWN)
+        rule.onNode(hasContentDescription("Fondo Difuminado") and isFocused()).assertExists()
+        press(DOWN)
+        val at = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().config[SemanticsProperties.ContentDescription].single()
+        assertTrue(at, at.endsWith("color"))
+        press(OK)
+        shot("13-color")
+        press(LEFT, UP)
+        shot("13-color-otro")
+        back()
+        focused(at)
+        press(OK, LEFT, OK)
+        focused(at)
+        repeat(12) { press(DOWN) }
+        focused("Guardar y poner")
+        press(OK)
+        assertEquals("Mi galaxia", saved!!.name)
+        assertTrue("cambió el color", saved!!.mix != start.mix)
+        assertEquals(saved, Theme.fromJson(saved!!.toJson()))
+        press(LEFT, OK)
+        assertTrue(closed)
+    }
+
+    @Test fun editorSolidoYFoto() {
+        rule.setContent { ThemeEditor(DefaultTheme.own("Oscuro"), people[0], apps, {}, {}, {}) }
+        rule.waitForIdle()
+        shot("13-editor-solido")
+        press(DOWN, RIGHT, RIGHT)
+        shot("13-editor-foto")
+        press(DOWN)
+        focused("Imagen de fondo")
+        press(OK)
+        focused("Cancelar")
+        back()
+        focused("Imagen de fondo")
+    }
+
+    @Test fun nuevaPersona() {
+        var p by mutableStateOf(Profile("n", "", 0, UserSettings(pick = ThemePick(one = "cherry"))))
+        rule.setContent {
+            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
+                Backdrop(Art(picture(1280, 720), Color.Gray))
+                PersonDialog(p, isNew = true, first = false, hour = 12, covered = false, actions = PersonActions({ p = p.copy(name = it) }, { true }, {}, { calls += "tema" }, { calls += "crear" }, { calls += "cerrar" }, null))
+            }
+        }
+        rule.waitForIdle()
+        focused("Nombre")
+        shot("14-nueva")
+        press(DOWN, DOWN, DOWN, RIGHT, RIGHT)
+        focused("Crear")
+        press(OK)
+        assertTrue("sin nombre no crea", calls.isEmpty())
+        press(UP)
+        press(UP, UP, UP)
+        focused("Nombre")
+        press(OK)
+        rule.onNode(hasSetTextAction() and isFocused()).assertExists()
+        rule.onNode(hasSetTextAction()).performTextInput("Ana")
+        rule.waitForIdle()
+        shot("14-nueva-escribir")
+        press(DOWN)
+        focused("Foto")
+        press(DOWN, OK)
+        assertEquals("tema", calls.last())
+        press(DOWN, RIGHT, RIGHT, OK)
+        assertEquals("crear", calls.last())
+        shot("14-nueva-lista")
+    }
+
+    @Test fun editarPersona() {
+        rule.setContent {
+            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
+                Backdrop(Art(null, Color(0xFF0A2BD6)))
+                PersonDialog(people[1], isNew = false, first = false, hour = 12, covered = false, actions = PersonActions({}, { true }, {}, {}, { calls += "listo" }, { calls += "cerrar" }, { calls += "eliminar" }))
+            }
+        }
+        rule.waitForIdle()
+        shot("14-editar")
+        press(DOWN, DOWN, DOWN, LEFT, LEFT)
+        focused("Eliminar")
+        press(OK)
+        focused("¿Eliminar a Pepi?")
+        assertTrue(calls.isEmpty())
+        shot("14-eliminar")
+        press(OK)
+        assertEquals("eliminar", calls.last())
+        press(RIGHT, OK)
+        assertEquals("listo", calls.last())
+    }
+
+    @Test fun elegirTemaDeUnaPersona() {
+        rule.setContent {
+            val c = (preview ?: DefaultTheme).colors()
+            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12, c)) {
+                Box(Modifier.fillMaxSize()) {
+                    ThemeBackdrop(c, null)
+                    ThemesScreen(people[1], emptyList(), people[1].settings.pick, false, ThemeActions({ preview = it }, { calls += it.id }, {}, {}, {}))
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(400)
+        rule.waitForIdle()
+        focused("Cerezo")
+        shot("14-tema")
+        press(RIGHT, OK)
+        assertEquals("dawn", calls.last())
+    }
+
+    @Test fun panelEncimaDeUnaApp() {
+        var closed = false
+        var scene by mutableStateOf<SceneId?>(SceneId.NIGHT)
+        rule.setContent {
+            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
+                Backdrop(Art(picture(1280, 720), Color.Gray))
+                QuickPanelContent(people[0].copy(settings = UserSettings(activeScene = scene)), "Netflix", apps.take(7), inputs, { scene = it }, { calls += it.label }, { calls += "inicio" }, { calls += it.label }, { closed = true })
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
+        shot("15-encima")
+        press(DOWN)
+        press(OK)
+        press(DOWN, OK)
+        assertTrue(calls.last() in names)
+        press(DOWN, RIGHT, RIGHT, RIGHT, OK)
+        assertEquals("inicio", calls.last())
+        press(DOWN)
+        focused("HDMI")
+        press(OK)
+        focused("HDMI 1")
+        shot("15-encima-hdmi")
+        press(RIGHT, OK)
+        assertEquals("HDMI 2", calls.last())
+        rule.onNodeWithContentDescription("Temporizador").performClick()
+        rule.waitForIdle()
+        assertFalse(closed)
+        back()
+        assertTrue(closed)
+    }
+
+    @Test fun foto() {
+        rule.setContent {
+            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
+                Backdrop(Art(null, Color(0xFF0A2BD6)))
+                PhotoDialog({ true }, {}, { calls += "cerrar" }, {})
+            }
+        }
+        rule.waitForIdle()
+        focused("Cancelar")
+        shot("16-foto")
+        press(OK)
+        assertEquals("cerrar", calls.last())
+    }
+
+    @Test fun temasQueSeLeen() {
+        BuiltInThemes.values.flatten().forEach { assertTrue(it.id, it.readable()) }
+        assertEquals(19, BuiltInThemes.values.sumOf { it.size })
+        assertEquals("ids sin repetir", 19, BuiltInThemes.values.flatten().map { it.id }.toSet().size)
+        repeat(300) { assertTrue(Theme.surprise(kotlin.random.Random(it)).readable()) }
+        assertEquals("el texto oscuro en los claros", true, BuiltInThemes.getValue(ThemeGroup.GRADIENT).last().colors().light)
+        assertNull("un tema roto no tumba el perfil", Theme.fromJson(JSONObject("""{"id":"x"}""")))
+        assertEquals(ThemeKind.PHOTO, Theme.fromJson(DefaultTheme.copy(kind = ThemeKind.PHOTO, photo = "a".repeat(64)).toJson())!!.kind)
     }
 
     private fun back() {
@@ -460,7 +739,7 @@ class DeckTest {
 
     private val laguna = theme(false, "#06263f", "#0b5a78", "#0f6e68", card = "#570c0a18", text = "#f6f7ff", muted = "#c3d3dc", accent = "#6fe3f2")
 
-    private fun theme(light: Boolean, vararg colors: String, card: String, text: String, muted: String, accent: String) = PhoneTheme.parse(
+    private fun theme(light: Boolean, vararg colors: String, card: String, text: String, muted: String, accent: String) = ThemeColors.parse(
         JSONObject("""{"nombre":"Prueba","claro":$light,"fondo":{"tipo":"difuminado","colores":${org.json.JSONArray(colors.toList())},"direccion":"diagonal"},"tarjeta":"$card","texto":"$text","tenue":"$muted","linea":"#2effffff","acento":"$accent","sobreAcento":"${if (light) "#ffffff" else "#10131a"}","esquinas":24,"tamano":100}"""),
     )
 
@@ -469,7 +748,7 @@ class DeckTest {
         rule.runOnIdle { below = true }
         rule.waitForIdle()
         shot("$prefix-abajo")
-        listOf(Section.SCENES, Section.SEARCH, Section.SETTINGS).forEach {
+        listOf(Section.SCENES, Section.SEARCH, Section.THEMES, Section.SETTINGS).forEach {
             rule.runOnIdle { section = it }
             rule.waitForIdle()
             shot("$prefix-${it.name.lowercase()}")
@@ -479,14 +758,14 @@ class DeckTest {
         shot("$prefix-panel")
     }
 
-    @Test fun temaDelCelular() {
+    @Test fun temaDifuminado() {
         look = laguna
         art = Art(picture(1280, 720), Color.Gray)
         show(Section.HOME)
         tour("t")
     }
 
-    @Test fun temaClaroDelCelular() {
+    @Test fun temaClaro() {
         look = theme(true, "#f3ede1", card = "#fffaf1", text = "#2b2418", muted = "#74654f", accent = "#9a4708")
         show(Section.HOME)
         tour("u")
@@ -495,18 +774,6 @@ class DeckTest {
     @Test fun textoGrandeYClaro() {
         show(Section.HOME, UserSettings(theme = ThemeMode.LIGHT, largeText = true, highContrast = true))
         tour("c")
-    }
-
-    @Test fun vincular() {
-        rule.setContent {
-            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
-                Backdrop(Art(null, Color(0xFF0A2BD6)))
-                LinkPhoneScreen(first = true) {}
-            }
-        }
-        rule.waitForIdle()
-        rule.onNode(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Usar sin celular")) and isFocused(), useUnmergedTree = true).assertExists()
-        shot("10-vincular")
     }
 
     @Test fun escenaGuardadaYFiltro() {

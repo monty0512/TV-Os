@@ -39,7 +39,7 @@ object Power {
 }
 
 object SleepTimer {
-    /** 11 h 59 min: lo que marcan las ruedas de la TV y del móvil. */
+    /** 11 h 59 min: lo que marcan las ruedas. */
     const val MAX_MIN = 719
     private const val PREFS = "sleep_timer"
     private const val KEY_AT = "at_elapsed"

@@ -1,0 +1,69 @@
+package com.jhonatan.tvos
+
+import android.app.Application
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import com.jhonatan.tvos.system.OverlayPanel
+import com.jhonatan.tvos.system.TvOsAccessibilityService
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowWindowManagerImpl
+import org.robolectric.shadow.api.Shadow
+import java.time.Duration
+
+/** El panel encima de una app se dibuja y se cierra sin abrir ninguna pantalla de TV-Os: la app no se deja. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29], application = Application::class, qualifiers = "w960dp-h540dp-land-television-xhdpi")
+class OverlayTest {
+    private val service = Robolectric.buildService(TvOsAccessibilityService::class.java).create().get()
+    private val windows get() = Shadow.extract<ShadowWindowManagerImpl>(service.getSystemService(WindowManager::class.java)).views
+    private fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun nextStarted() = shadowOf(service.application).nextStartedActivity
+
+    @Test fun abreYCierraSinSalirDeLaApp() {
+        val panel = OverlayPanel(service)
+        panel.toggle("com.netflix.ninja")
+        idle()
+        val view = windows.single() as View
+        view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        idle()
+        assertTrue("Atrás lo cierra", windows.isEmpty())
+        panel.toggle(null)
+        idle()
+        assertEquals(1, windows.size)
+        panel.toggle(null)
+        idle()
+        assertTrue(windows.isEmpty())
+        assertNull(nextStarted())
+    }
+
+    @Test fun mantenerElBotonDeInicioNoSaleDeLaApp() {
+        val onKey = TvOsAccessibilityService::class.java.getDeclaredMethod("onKeyEvent", KeyEvent::class.java).apply { isAccessible = true }
+        fun key(action: Int, code: Int = KeyEvent.KEYCODE_HOME) = onKey.invoke(service, KeyEvent(action, code))
+        assertEquals("el sistema no recibe el botón", true, key(KeyEvent.ACTION_DOWN))
+        idle(700)
+        assertEquals("se abre al mantener, antes de soltar", 1, windows.size)
+        assertEquals(true, key(KeyEvent.ACTION_UP))
+        idle()
+        assertEquals("al soltar sigue abierto", 1, windows.size)
+        assertNull("no se abre ninguna pantalla", nextStarted())
+        assertTrue("no se pide ir al Inicio", shadowOf(service).globalActionsPerformed.isEmpty())
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SETTINGS)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SETTINGS)
+        idle()
+        assertTrue("SET lo cierra", windows.isEmpty())
+        assertNull(nextStarted())
+    }
+}

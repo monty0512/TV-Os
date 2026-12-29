@@ -37,6 +37,18 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Instalación y actualización | Solo con el script de PC: `install` (APK + permisos) ofrece aplicar `cleanup` al final |
 | Nombre | TV-Os |
 
+## Decisiones de la v1.5.0 (reemplazan a las de abajo)
+| Tema | Decisión |
+|---|---|
+| App del móvil | Abandonada: se quitan el enlace HTTPS, la vinculación y el puntero |
+| Personas | Se crean y editan en la TV, en una sola ventana: nombre, foto y tema, sin elegir color. Las de la 1.4 se conservan; quien tenía un tema enviado por el móvil lo mantiene hasta elegir otro |
+| Temas | Los 19 de Phone Deck, editor propio y uno de día y otro de noche |
+| Fotos | Página web local con clave aleatoria, solo con la ventana abierta (QR), o una USB |
+| Organizar apps | Mantener OK toma la app, las flechas la mueven y OK la suelta. Primera fila = barra del Inicio; última = ocultas. Sin menú ni estrellas |
+| Panel sobre otra app | Ventana `TYPE_ACCESSIBILITY_OVERLAY` del servicio: no se abre ninguna actividad, la app no pasa a segundo plano |
+| Accesibilidad | Solo escucha cambios de ventana para saber qué app está abierta; ya no puede leer la pantalla ni hacer gestos |
+| Vídeo en los sugeridos | Pendiente: la app anota al arrancar cuántas recomendaciones traen `preview_video_uri` |
+
 ## Decisiones de la v1.3.0 (reemplazan a las de arriba)
 | Tema | Decisión |
 |---|---|
@@ -140,7 +152,7 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Liberar memoria | No funciona con otras apps en Android 14 (`killBackgroundProcesses` solo afecta a la propia app) |
 | Estado | Diagnóstico hecho; instalación sin verificar |
 
-## Enlace con la app TV Deck del móvil
+## Enlace con la app TV Deck del móvil (retirado en la v1.5.0)
 | Tema | Decisión |
 |---|---|
 | Transporte | HTTPS propio en el puerto 8791 (8792 y 8793 de respaldo), anunciado como `_tvdeck._tcp`. Certificado creado en la TV; el móvil guarda su huella al vincular |
@@ -170,7 +182,7 @@ Sustituye al estilo Apple TV de la v1.0. Bocetos aprobados por el usuario.
 | Pruebas | `DeckTest` maneja las pantallas con las flechas y deja capturas en `app/build/capturas`; `AppTest` arranca la app entera (Android 10 y 14 simulados). Si Maven Central falla: `-Probolectric.repo=<espejo>` |
 | Sin verificar en la TV real | Rendimiento de la capa de color sobre vídeo, memoria, entradas HDMI y enlace con el móvil |
 
-## Puntero del móvil (v1.2.0)
+## Puntero del móvil (v1.2.0, retirado en la v1.5.0)
 | Tema | Decisión |
 |---|---|
 | Por qué | El mouse Bluetooth no se vinculó con el Xiaomi del usuario |

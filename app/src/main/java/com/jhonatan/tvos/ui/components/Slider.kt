@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -43,7 +46,7 @@ import kotlin.math.roundToInt
 
 /** ◀ ▶ cambian el valor; ▲ ▼ pasan a otro elemento. Con el puntero se pulsa directamente el valor. */
 @Composable
-fun TvSlider(title: String, value: Int, min: Int, max: Int, step: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit, onClick: () -> Unit = {}, label: @Composable RowScope.() -> Unit) {
+fun TvSlider(title: String, value: Int, min: Int, max: Int, step: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit, onClick: () -> Unit = {}, shown: String = "$value", shownWidth: Dp = 36.dp, track: Brush? = null, label: @Composable RowScope.() -> Unit) {
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
     val change by rememberUpdatedState(onChange)
@@ -82,11 +85,14 @@ fun TvSlider(title: String, value: Int, min: Int, max: Int, step: Int, modifier:
             val radius = 11.dp.toPx()
             val at = radius + (size.width - radius * 2) * (value - min) / (max - min).coerceAtLeast(1)
             val top = (size.height - bar) / 2
-            drawRoundRect(t.fg.copy(alpha = 0.17f), Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
-            drawRoundRect(t.accent, Offset(0f, top), Size(at, bar), CornerRadius(bar / 2))
-            drawCircle(t.accent, radius, Offset(at, size.height / 2))
+            if (track != null) drawRoundRect(track, Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
+            else {
+                drawRoundRect(t.fg.copy(alpha = 0.17f), Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
+                drawRoundRect(t.accent, Offset(0f, top), Size(at, bar), CornerRadius(bar / 2))
+            }
+            drawCircle(if (track != null) Color.White else t.accent, radius, Offset(at, size.height / 2))
         }
-        Box(Modifier.width(36.dp), contentAlignment = Alignment.CenterEnd) { TvText("$value", 17.sp, weight = FontWeight.Bold) }
+        if (shown.isNotEmpty()) Box(Modifier.width(shownWidth), contentAlignment = Alignment.CenterEnd) { TvText(shown, if (shownWidth > 36.dp) 14.sp else 17.sp, weight = FontWeight.Bold) }
     }
 }
 

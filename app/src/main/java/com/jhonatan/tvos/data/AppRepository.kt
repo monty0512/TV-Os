@@ -53,6 +53,17 @@ class AppRepository(private val context: Context) {
             .sortedBy { it.label.lowercase() }
     }
 
+    /** Solo algunas, en ese orden y como mucho [max]; las que ya no están se saltan. */
+    suspend fun loadSome(packages: List<String>, max: Int): List<TvApp> = withContext(Dispatchers.IO) {
+        packages.asSequence().mapNotNull { pkg ->
+            listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER).firstNotNullOfOrNull { c -> pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(c).setPackage(pkg), 0).firstOrNull() }
+                ?.let { runCatching { build(it) }.getOrNull() }
+        }.take(max).toList()
+    }
+
+    /** Nombre de una app que se puede abrir; null si no es una de ellas (un teclado, el sistema…). */
+    fun label(packageName: String): String? = if (launchIntent(packageName) == null) null else runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }.getOrNull()
+
     fun launchIntent(packageName: String): Intent? =
         (pm.getLeanbackLaunchIntentForPackage(packageName) ?: pm.getLaunchIntentForPackage(packageName))
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

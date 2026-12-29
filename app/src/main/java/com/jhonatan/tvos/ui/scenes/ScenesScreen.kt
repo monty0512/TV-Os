@@ -106,7 +106,6 @@ fun ScenesScreen(
                 Bar(stringResource(R.string.cc_volume), stringResource(R.string.scene_volume_note), level, 0, max, 1, leave) {
                     onAdjust(shown, scene.copy(volume = (it * 100 + max / 2) / max))
                 }
-                TvText(stringResource(R.string.scene_lights), 13.sp, color = t.fgMuted, modifier = Modifier.padding(start = 14.dp, top = 8.dp))
             }
         }
         // Sin el servicio de accesibilidad no se puede cambiar la imagen.
