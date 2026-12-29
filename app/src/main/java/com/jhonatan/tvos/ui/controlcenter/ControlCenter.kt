@@ -1,6 +1,7 @@
 package com.jhonatan.tvos.ui.controlcenter
 
 import android.view.KeyEvent as NativeKeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -70,6 +71,7 @@ import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.deck.Section
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -102,6 +104,27 @@ fun ControlCenter(
     var freedMb by remember { mutableStateOf<Int?>(null) }
     var freeMb by remember { mutableIntStateOf(Memory.availableMb(context)) }
     var sleepMin by remember { mutableIntStateOf(SleepTimer.remainingMinutes(context)) }
+    // También cambia desde el móvil y con el paso del tiempo.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            sleepMin = SleepTimer.remainingMinutes(context)
+        }
+    }
+    val timer = remember { FocusRequester() }
+    var choosing by remember { mutableStateOf(false) }
+    var back by remember { mutableStateOf(false) }
+    fun chosen() {
+        choosing = false
+        back = true
+    }
+    // Con la ventana ya cerrada, el foco vuelve a su botón.
+    LaunchedEffect(back) {
+        if (!back) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { timer.requestFocus() }
+        back = false
+    }
     var powerMissing by remember { mutableStateOf(false) }
     val inputs = remember { Inputs.list(context) }
     val network = remember { Network.kind(context) }
@@ -121,7 +144,7 @@ fun ControlCenter(
                     if (!focus.moveFocus(FocusDirection.Left) && n.repeatCount == 0) onClose()
                     true
                 }
-                .focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()
+                .focusProperties { exit = { if (choosing) FocusRequester.Default else FocusRequester.Cancel } }.focusGroup()
                 .pointerInput(Unit) { detectTapGestures { } },
             alpha = 0.98f,
         ) {
@@ -158,13 +181,9 @@ fun ControlCenter(
                     }
                 }
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Quick(R.drawable.ic_clock, stringResource(R.string.cc_sleep), if (sleepMin > 0) stringResource(R.string.cc_sleep_min, sleepMin) else stringResource(R.string.cc_sleep_off), 0xFF8F7BFF, 0xFF5B45D6) {
-                        // Cicla: no → 15 → 30 → 60 → 90 → no
-                        val next = SleepTimer.OPTIONS_MIN.firstOrNull { it > sleepMin } ?: 0
-                        if (next > 0 && !Power.isAvailable(context)) powerMissing = true else {
-                            SleepTimer.set(context, next)
-                            sleepMin = next
-                        }
+                    Quick(R.drawable.ic_clock, stringResource(R.string.cc_sleep), if (sleepMin > 0) duration(sleepMin) else stringResource(R.string.cc_sleep_off), 0xFF8F7BFF, 0xFF5B45D6, Modifier.focusRequester(timer)) {
+                        // Sin el servicio de accesibilidad no se podría apagar.
+                        if (Power.isAvailable(context) || sleepMin > 0) choosing = true else powerMissing = true
                     }
                     Quick(
                         R.drawable.ic_memory, stringResource(R.string.cc_memory),
@@ -209,6 +228,18 @@ fun ControlCenter(
             }
         }
     }
+    if (choosing) {
+        TimerDialog(
+            sleepMin,
+            onSet = {
+                SleepTimer.set(context, it)
+                sleepMin = SleepTimer.remainingMinutes(context)
+                chosen()
+            },
+            onClose = ::chosen,
+        )
+        BackHandler(onBack = ::chosen)
+    }
 }
 
 @Composable
@@ -236,11 +267,11 @@ private fun Round(@DrawableRes icon: Int, text: String, modifier: Modifier, onCl
 
 /** Ajuste rápido: botón de color con su nombre y su valor debajo. */
 @Composable
-private fun RowScope.Quick(@DrawableRes icon: Int, title: String, value: String, from: Long, to: Long, onClick: () -> Unit) {
+private fun RowScope.Quick(@DrawableRes icon: Int, title: String, value: String, from: Long, to: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.fillMaxWidth().height(46.dp).focusRing(focused, 13.dp, gap = 0.dp).background(Brush.verticalGradient(listOf(Color(from), Color(to))), RoundedCornerShape(13.dp))
+            modifier.fillMaxWidth().height(46.dp).focusRing(focused, 13.dp, gap = 0.dp).background(Brush.verticalGradient(listOf(Color(from), Color(to))), RoundedCornerShape(13.dp))
                 .semantics { contentDescription = title }.remoteClickable(onClick = onClick, onFocus = { focused = it }),
             contentAlignment = Alignment.Center,
         ) { Glyph(icon, 22.dp, Color.White) }

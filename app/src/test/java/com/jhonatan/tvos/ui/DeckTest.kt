@@ -55,6 +55,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import com.jhonatan.tvos.system.SleepTimer
+import com.jhonatan.tvos.ui.controlcenter.TimerDialog
 import com.jhonatan.tvos.ui.settings.AppActions
 import com.jhonatan.tvos.data.Images
 import kotlinx.coroutines.runBlocking
@@ -261,6 +263,65 @@ class DeckTest {
         focused("YouTube")
         press(UP, OK, DOWN, DOWN, DOWN, OK)
         assertEquals(Section.SETTINGS, section)
+    }
+
+    @Test fun temporizador() {
+        art = Art(picture(1280, 720), Color.Gray)
+        show(Section.HOME)
+        val context = rule.activity
+        rule.runOnIdle { SleepTimer.set(context, 75) }
+        assertEquals(75, SleepTimer.remainingMinutes(context))
+        rule.runOnIdle { menu = true }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Temporizador").performClick()
+        rule.waitForIdle()
+        focused("1 hora")
+        shot("4-temporizador-en-marcha")
+        press(DOWN, RIGHT, UP)
+        focused("14 minutos")
+        press(OK)
+        assertEquals(134, SleepTimer.remainingMinutes(context))
+        focused("Temporizador")
+        press(OK, UP, UP, UP, RIGHT, RIGHT)
+        focused("Cambiar")
+        press(DOWN)
+        focused("Cancelar")
+        press(OK)
+        assertEquals(0, SleepTimer.remainingMinutes(context))
+        assertTrue("sigue el panel", menu)
+        rule.runOnIdle { SleepTimer.set(context, 20) }
+        rule.waitForIdle()
+        focused("Temporizador")
+        press(OK)
+        rule.runOnIdle { context.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertTrue("Atrás cierra solo la ventana", menu)
+        assertEquals(20, SleepTimer.remainingMinutes(context))
+        focused("Temporizador")
+    }
+
+    @Test fun ruedasDelTemporizador() {
+        val set = ArrayList<Int>()
+        rule.setContent {
+            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
+                Backdrop(Art(picture(1280, 720), Color.Gray))
+                TimerDialog(0, { set += it }, {})
+            }
+        }
+        rule.waitForIdle()
+        focused("0 horas")
+        press(RIGHT)
+        focused("30 minutos")
+        shot("4-temporizador")
+        press(OK)
+        repeat(30) { press(UP) }
+        focused("0 minutos")
+        press(OK)
+        assertEquals("con todo en cero no inicia nada", listOf(30), set)
+        press(UP, LEFT, UP)
+        focused("11 horas")
+        press(OK)
+        assertEquals("da la vuelta y llega al máximo", 719, set.last())
     }
 
     @Test fun buscar() {

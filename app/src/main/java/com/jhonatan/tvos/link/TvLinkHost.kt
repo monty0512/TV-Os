@@ -59,6 +59,7 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
             // Solo dice si suena algo: Android no da el título ni la pausa sin acceso a notificaciones.
             .put("sonando", audio.isMusicActive)
             .put("temporizador", SleepTimer.remainingMinutes(context))
+            .put("temporizadorMaximo", SleepTimer.MAX_MIN)
             .put("perfil", if (active == null) JSONObject.NULL else JSONObject().put("id", active.id).put("nombre", active.name))
             .put("miPerfilActivo", active != null && active.id == phone.profileId)
             .put("enInicio", MainActivity.isVisible)

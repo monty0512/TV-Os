@@ -183,6 +183,8 @@ class LinkTest {
         assertEquals(400, call("POST", "/v1/abrir", key, "no es json").first)
         assertEquals(400, call("POST", "/v1/abrir", key, "{}").first)
         assertEquals(400, call("POST", "/v1/temporizador", key, """{"minutos":9999}""").first)
+        assertEquals("el máximo es 11 h 59 min", 400, call("POST", "/v1/temporizador", key, """{"minutos":720}""").first)
+        assertEquals(200, call("POST", "/v1/temporizador", key, """{"minutos":719}""").first)
         assertEquals(405, call("GET", "/v1/abrir", key).first)
         assertEquals(404, call("GET", "/v1/nada", key).first)
         assertEquals(500, call("POST", "/v1/abrir", key, """{"pantalla":"inicio"}""").first)

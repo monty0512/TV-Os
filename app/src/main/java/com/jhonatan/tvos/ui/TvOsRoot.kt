@@ -448,6 +448,8 @@ fun TvOsRoot(
                 Screen.LINK_PHONE -> LinkPhoneScreen(first = false, onBack = { screen = Screen.APPEARANCE })
             }
 
+            // Después del contenido y antes del panel: lo que está encima se cierra primero.
+            BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
             if (controlCenterOpen) {
                 ControlCenter(
                     profile = state.active,
@@ -466,9 +468,6 @@ fun TvOsRoot(
                     onClose = { controlCenterOpen = false },
                 )
             }
-
-            // Después del contenido: lo que está encima se cierra primero.
-            BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
 
             UsingNotice(state.active)
         }

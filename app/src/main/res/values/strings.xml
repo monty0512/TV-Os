@@ -98,4 +98,22 @@
     <string name="weather_type">Type and press Done on the keyboard</string>
     <string name="set_use">Use</string>
     <string name="set_unlink_ask">Unlink %1$s?</string>
+    <string name="timer_h">%1$d h</string>
+    <string name="timer_h_min">%1$d h %2$d min</string>
+    <string name="timer_running">Timer running</string>
+    <string name="timer_left">%1$s left</string>
+    <string name="timer_note">The TV turns off when it ends</string>
+    <string name="timer_start">Start</string>
+    <string name="timer_change">Change</string>
+    <string name="timer_cancel">Cancel timer</string>
+    <string name="timer_hint_start">▲ ▼ change · ◀ ▶ hours or minutes · OK starts</string>
+    <string name="timer_hint_change">▲ ▼ change · ◀ ▶ hours or minutes · OK changes</string>
+    <plurals name="timer_hours">
+        <item quantity="one">hour</item>
+        <item quantity="other">hours</item>
+    </plurals>
+    <plurals name="timer_minutes">
+        <item quantity="one">minute</item>
+        <item quantity="other">minutes</item>
+    </plurals>
 </resources>

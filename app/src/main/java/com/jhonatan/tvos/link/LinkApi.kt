@@ -1,5 +1,6 @@
 package com.jhonatan.tvos.link
 
+import com.jhonatan.tvos.system.SleepTimer
 import com.jhonatan.tvos.data.PhoneLook
 import org.json.JSONArray
 import org.json.JSONException
@@ -177,7 +178,7 @@ class LinkApi(
 
     companion object {
         const val MAX_FAVORITES = 60
-        const val MAX_SLEEP = 240
+        const val MAX_SLEEP = SleepTimer.MAX_MIN
 
         /** Sube cuando cambia el contrato (enlace-tv.md). */
         const val VERSION = 4

@@ -97,4 +97,22 @@
     <string name="weather_type">Escribe y pulsa Hecho en el teclado</string>
     <string name="set_use">Usar</string>
     <string name="set_unlink_ask">¿Desvincular a %1$s?</string>
+    <string name="timer_h">%1$d h</string>
+    <string name="timer_h_min">%1$d h %2$d min</string>
+    <string name="timer_running">Temporizador en marcha</string>
+    <string name="timer_left">Falta %1$s</string>
+    <string name="timer_note">El TV se apaga al terminar</string>
+    <string name="timer_start">Iniciar</string>
+    <string name="timer_change">Cambiar</string>
+    <string name="timer_cancel">Cancelar</string>
+    <string name="timer_hint_start">▲ ▼ cambian · ◀ ▶ pasan de horas a minutos · OK inicia</string>
+    <string name="timer_hint_change">▲ ▼ cambian · ◀ ▶ pasan de horas a minutos · OK cambia</string>
+    <plurals name="timer_hours">
+        <item quantity="one">hora</item>
+        <item quantity="other">horas</item>
+    </plurals>
+    <plurals name="timer_minutes">
+        <item quantity="one">minuto</item>
+        <item quantity="other">minutos</item>
+    </plurals>
 </resources>

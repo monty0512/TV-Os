@@ -39,9 +39,14 @@ object Power {
 }
 
 object SleepTimer {
-    val OPTIONS_MIN = listOf(0, 15, 30, 60, 90)
+    /** 11 h 59 min: lo que marcan las ruedas de la TV y del móvil. */
+    const val MAX_MIN = 719
     private const val PREFS = "sleep_timer"
     private const val KEY_AT = "at_elapsed"
+    private const val KEY_BOOT = "boot"
+
+    /** Al reiniciar la TV se pierden la alarma y la cuenta: lo guardado antes no vale. */
+    private fun boot(context: Context) = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     private fun pending(context: Context) = PendingIntent.getBroadcast(
         context, 0, Intent(context, SleepReceiver::class.java),
@@ -58,12 +63,14 @@ object SleepTimer {
         }
         val at = SystemClock.elapsedRealtime() + minutes * 60_000L
         am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pending(context))
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_AT, at).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_AT, at).putInt(KEY_BOOT, boot(context)).apply()
     }
 
     /** Minutos que faltan, o 0 si no hay temporizador. */
     fun remainingMinutes(context: Context): Int {
-        val at = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_AT, 0L)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getInt(KEY_BOOT, 0) != boot(context)) return 0
+        val at = prefs.getLong(KEY_AT, 0L)
         val left = at - SystemClock.elapsedRealtime()
         return if (at == 0L || left <= 0) 0 else ((left + 59_999) / 60_000).toInt()
     }
