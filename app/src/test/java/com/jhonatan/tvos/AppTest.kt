@@ -57,8 +57,7 @@ class AppTest {
         shadowOf(context as android.app.Application).grantPermissions("${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         val store = ProfileStore(context)
         runBlocking {
-            store.addProfile("Jhonatan", 0)
-            store.completeOnboarding()
+            store.use("Jhonatan", null, null, 0, emptySet())
         }
         ActivityScenario.launch(MainActivity::class.java).use {
             rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Uno").fetchSemanticsNodes().isNotEmpty() }

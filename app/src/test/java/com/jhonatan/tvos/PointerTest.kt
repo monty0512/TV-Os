@@ -52,11 +52,11 @@ class PointerTest {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         shadowOf(app).grantPermissions("${app.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         val store = ProfileStore(app)
-        runBlocking { store.addProfile("Jhonatan", 0); store.completeOnboarding() }
+        runBlocking { store.use("Jhonatan", null, null, 0, emptySet()); store.completeOnboarding() }
         val pointer = TvPointer(Robolectric.buildService(TvOsAccessibilityService::class.java).get())
         ActivityScenario.launch(MainActivity::class.java).use {
             fun bounds(name: String) = rule.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInWindow
-            rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Cambiar perfil").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("Todas las apps").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             rule.runOnUiThread { assertTrue("TV-Os recibe el puntero", MainActivity.onTop() != null) }
             // El menú se abre al llevar el puntero al borde izquierdo.

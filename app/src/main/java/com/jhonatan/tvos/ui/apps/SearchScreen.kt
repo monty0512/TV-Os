@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.ShelfItem
 import com.jhonatan.tvos.data.TvApp
+import com.jhonatan.tvos.data.plain
 import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.Margin
@@ -42,10 +43,6 @@ import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.home.WatchCard
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
-import java.text.Normalizer
-
-/** Sin mayúsculas ni tildes, para buscar. */
-internal fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
 /** Busca en las apps instaladas y en lo que quedó a medias. No busca dentro de las apps: no lo permiten. */
 @OptIn(ExperimentalFoundationApi::class)

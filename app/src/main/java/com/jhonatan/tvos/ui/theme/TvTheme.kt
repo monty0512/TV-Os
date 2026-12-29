@@ -4,15 +4,29 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.jhonatan.tvos.data.PhoneTheme
 import com.jhonatan.tvos.data.ThemeMode
+import com.jhonatan.tvos.data.ThemeWay
 import com.jhonatan.tvos.data.UserSettings
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 val Accents = listOf(
     Color(0xFF5B8CFF), // el azul de Phone Deck
@@ -48,9 +62,13 @@ data class TvColors(
     val focusBorder: Color,
     val borderWidth: Dp,
     val textScale: Float,
+    /** Esquinas de paneles y tarjetas. */
+    val radius: Dp = 26.dp,
 )
 
-fun tvColors(s: UserSettings, hour: Int): TvColors {
+/** Los del tema del móvil si ya llegó; si no, los de la TV. */
+fun tvColors(s: UserSettings, hour: Int, theme: PhoneTheme? = null): TvColors {
+    if (theme != null) return phoneColors(theme, s.highContrast)
     val dark = when (s.theme) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
@@ -74,6 +92,48 @@ fun tvColors(s: UserSettings, hour: Int): TvColors {
         borderWidth = if (s.highContrast) 5.dp else 3.dp,
         textScale = if (s.largeText) 1.25f else 1f,
     )
+}
+
+private fun phoneColors(p: PhoneTheme, highContrast: Boolean): TvColors {
+    val fg = Color(p.text)
+    val bg = Color(p.colors[p.colors.size / 2])
+    // Las tarjetas del móvil dejan ver el fondo; en la TV van también sobre imágenes, así que se mezclan con él.
+    val card = Color(p.card).compositeOver(bg)
+    return TvColors(
+        isDark = !p.light,
+        bg = bg,
+        fg = fg,
+        fgMuted = if (highContrast) fg else Color(p.muted).compositeOver(card),
+        tile = fg.copy(alpha = 0.13f).compositeOver(card),
+        card = card,
+        line = Color(p.line),
+        onAccent = Color(p.onAccent),
+        tileFocused = fg.copy(alpha = 0.24f).compositeOver(card),
+        tileFocusedFg = fg,
+        accent = Color(p.accent),
+        focusBorder = if (p.light) Color(0xFF111318) else Color.White,
+        borderWidth = if (highContrast) 5.dp else 3.dp,
+        textScale = p.size / 100f,
+        radius = p.corners.dp,
+    )
+}
+
+/** Fondo del tema, sin su foto. */
+fun PhoneTheme.brush(): Brush {
+    if (colors.size == 1) return SolidColor(Color(colors[0]))
+    val stops = arrayOf(0f to Color(colors[0]), 0.52f to Color(colors[1]), 1f to Color(colors[2]))
+    if (way == ThemeWay.CENTRE) return Brush.radialGradient(*stops)
+    return object : ShaderBrush() {
+        override fun createShader(size: Size): Shader {
+            // Igual que linear-gradient de CSS: 125° en diagonal, 90° a los lados, 180° hacia abajo.
+            val angle = Math.toRadians(when (way) { ThemeWay.ACROSS -> 90.0; ThemeWay.DOWN -> 180.0; else -> 125.0 })
+            val dx = sin(angle).toFloat()
+            val dy = -cos(angle).toFloat()
+            val half = (abs(size.width * dx) + abs(size.height * dy)) / 2
+            val c = size.center
+            return LinearGradientShader(Offset(c.x - dx * half, c.y - dy * half), Offset(c.x + dx * half, c.y + dy * half), stops.map { it.second }, stops.map { it.first })
+        }
+    }
 }
 
 /** Colores para lo que va encima de una imagen: siempre los del tema oscuro. */

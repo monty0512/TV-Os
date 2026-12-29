@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.Density
+import com.jhonatan.tvos.data.FAVORITES
 import com.jhonatan.tvos.data.Images
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.ShelfItem
@@ -81,9 +82,6 @@ import com.jhonatan.tvos.ui.theme.onPicture
 import kotlinx.coroutines.delay
 
 private const val ROTATE_MS = 10_000L
-
-/** Apps favoritas: las primeras del orden del perfil. */
-const val FAVORITES = 6
 
 /** Columnas de Apps y de la edición según Ajustes. */
 fun columns(density: Density) = when (density) {
@@ -117,7 +115,6 @@ fun HomeScreen(
     onOpenProgram: (ShelfItem) -> Unit,
     onEdit: (TvApp) -> Unit,
     onAllApps: () -> Unit,
-    onProfile: () -> Unit,
 ) {
     val items = hero.items
     var index by rememberSaveable { mutableIntStateOf(0) }
@@ -149,7 +146,7 @@ fun HomeScreen(
         ) {
             if (showRow) WatchRow(items, at, hero.watching, apps, onIndex = { index = it }, onOpenProgram, onStep = { step(it) }, wideArt)
             else Favorites(apps, hero, at, wideArt, loading, homeEvents, profile, onIndex = { index = it }, onLaunch, onOpenProgram, onEdit, onDown = { step(true) })
-            StatusPill(weather, profile, onProfile)
+            StatusPill(weather, profile)
         }
     }
 }
@@ -211,7 +208,7 @@ private fun BoxScope.Favorites(
                         NativeKeyEvent.KEYCODE_DPAD_RIGHT -> at + 1
                         else -> return@onPreviewKeyEvent false
                     }
-                    // En los extremos la flecha sale: al menú o al perfil.
+                    // En los extremos la flecha sale: al menú.
                     if (next !in items.indices) return@onPreviewKeyEvent false
                     if (n.action == NativeKeyEvent.ACTION_DOWN) onIndex(next)
                     true
@@ -293,7 +290,7 @@ private fun BoxScope.WatchRow(
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { Margin(margin) }) { LazyRow(
         Modifier.padding(top = 304.dp).onPreviewKeyEvent { event ->
             val n = event.nativeKeyEvent
-            // ▲ llega al perfil por el paso anterior; ▼ sigue hacia todas las apps.
+            // ▲ vuelve al paso anterior; ▼ sigue hacia todas las apps.
             if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_UP && n.keyCode != NativeKeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
             if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) onStep(n.keyCode == NativeKeyEvent.KEYCODE_DPAD_DOWN)
             true

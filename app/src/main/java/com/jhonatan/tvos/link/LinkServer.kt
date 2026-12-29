@@ -15,7 +15,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 
-class LinkRequest(val method: String, val path: String, val query: Map<String, String>, val token: String?, private val body: ByteArray) {
+class LinkRequest(val method: String, val path: String, val query: Map<String, String>, val token: String?, val body: ByteArray) {
     /** Cuerpo JSON; vacío si no hay. Lanza [JSONException] si no es un objeto JSON. */
     val json: JSONObject by lazy { if (body.isEmpty()) JSONObject() else JSONObject(String(body, Charsets.UTF_8)) }
 }
@@ -36,6 +36,8 @@ class LinkServer(
     private val identity: LinkIdentity,
     private val ports: List<Int>,
     private val log: (String) -> Unit = {},
+    /** Tamaño máximo del cuerpo según la ruta y la clave. */
+    private val maxBody: (path: String, token: String?) -> Int = { _, _ -> MAX_BODY },
     private val handle: (LinkRequest) -> LinkResponse,
 ) {
     private var server: ServerSocket? = null
@@ -146,7 +148,8 @@ class LinkServer(
         val headers = head.drop(1).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':', "").trim() }
         if ("transfer-encoding" in headers) return Read.Bad(411, "longitud")
         val length = headers["content-length"]?.let { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return Read.Bad(400, "longitud") } ?: 0
-        if (length > MAX_BODY) return Read.Bad(413, "tamano")
+        val token = headers["authorization"]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
+        if (length > maxBody(first[1].substringBefore('?'), token)) return Read.Bad(413, "tamano")
         val body = ByteArray(length)
         var got = 0
         while (got < length) {
@@ -160,7 +163,6 @@ class LinkServer(
         } catch (_: IllegalArgumentException) {
             return Read.Bad(400, "peticion")
         }
-        val token = headers["authorization"]?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")?.trim()
         return Read.Ok(
             LinkRequest(first[0], first[1].substringBefore('?'), query, token, body),
             keep = headers["connection"]?.lowercase() != "close",
@@ -176,13 +178,13 @@ class LinkServer(
         }
     }
 
-    private companion object {
-        const val MAX_CLIENTS = 8
-        const val MAX_HEAD = 8_192
+    companion object {
         const val MAX_BODY = 16_384
-        const val HANDSHAKE_MS = 8_000
-        const val IDLE_MS = 30_000
-        val REASONS = mapOf(200 to "OK", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed",
+        private const val MAX_CLIENTS = 8
+        private const val MAX_HEAD = 8_192
+        private const val HANDSHAKE_MS = 8_000
+        private const val IDLE_MS = 30_000
+        private val REASONS = mapOf(200 to "OK", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed",
             409 to "Conflict", 411 to "Length Required", 413 to "Payload Too Large", 500 to "Internal Server Error", 503 to "Service Unavailable")
     }
 }

@@ -58,7 +58,6 @@ import com.jhonatan.tvos.ui.components.displayName
 import com.jhonatan.tvos.ui.components.focusRing
 import com.jhonatan.tvos.ui.components.rememberVolume
 import com.jhonatan.tvos.ui.components.remoteClickable
-import com.jhonatan.tvos.ui.deck.MenuRow
 import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
@@ -71,7 +70,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun ControlCenter(profile: Profile?, onSwitchProfile: () -> Unit, onClose: () -> Unit) {
+fun ControlCenter(profile: Profile?, onClose: () -> Unit) {
     val t = LocalTv.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -100,10 +99,9 @@ fun ControlCenter(profile: Profile?, onSwitchProfile: () -> Unit, onClose: () ->
             alpha = 0.97f,
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
-                MenuRow(stringResource(R.string.cc_switch_profile), 46.dp, onSwitchProfile) { fg ->
+                Row(Modifier.height(46.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (profile != null) ProfileAvatar(profile, 34.dp, fallback)
-                    TvText(profile?.displayName(fallback) ?: fallback, 17.sp, weight = FontWeight.Bold, color = fg, modifier = Modifier.weight(1f))
-                    TvText(stringResource(R.string.cc_switch_profile), 14.sp, color = fg.copy(alpha = 0.75f))
+                    TvText(profile?.displayName(fallback) ?: fallback, 17.sp, weight = FontWeight.Bold)
                 }
                 TvSlider(
                     stringResource(R.string.cc_volume), volume, 0, max, 1,

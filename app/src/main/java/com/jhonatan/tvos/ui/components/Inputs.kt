@@ -151,30 +151,3 @@ fun TvTextField(
         },
     )
 }
-
-/** Selector de color de perfil (círculos). */
-@Composable
-fun ProfileColorPicker(selected: Int, onSelect: (Int) -> Unit) {
-    val t = LocalTv.current
-    androidx.compose.foundation.layout.Row(
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ProfileColors.forEachIndexed { i, color ->
-            var focused by remember { mutableStateOf(false) }
-            val ring = when {
-                focused -> Modifier.border(4.dp, t.fg, CircleShape)
-                selected == i -> Modifier.border(3.dp, t.fgMuted, CircleShape)
-                else -> Modifier
-            }
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .then(ring)
-                    .padding(5.dp)
-                    .background(color, CircleShape)
-                    .remoteClickable(onClick = { onSelect(i) }, onFocus = { focused = it }),
-            )
-        }
-    }
-}

@@ -27,8 +27,9 @@ object Images {
     }
     private val failed = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    suspend fun load(context: Context, uri: String, maxWidth: Int, maxHeight: Int): ImageBitmap? {
-        val key = "$uri@$maxWidth"
+    /** [blur] de 0 a 100: se consigue reduciendo y ampliando, que en la TV sale gratis comparado con un desenfoque real. */
+    suspend fun load(context: Context, uri: String, maxWidth: Int, maxHeight: Int, blur: Int = 0): ImageBitmap? {
+        val key = "$uri@$maxWidth/$blur"
         cache.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
@@ -39,12 +40,23 @@ object Images {
                     inPreferredConfig = Bitmap.Config.RGB_565
                     inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, maxWidth, maxHeight)
                 }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { if (blur > 0) soften(it, blur) else it }?.asImageBitmap()
                     ?: error("no se pudo decodificar (${bytes.size} bytes)")
             }.onFailure {
                 if (failed.add(uri)) Log.w("TvOs", "imagen: ${it.javaClass.simpleName} ${it.message} · $uri")
             }.getOrNull()?.also { cache.put(key, it) }
         }
+    }
+
+    private fun soften(source: Bitmap, blur: Int): Bitmap {
+        fun Bitmap.to(width: Int) = Bitmap.createScaledBitmap(this, width.coerceAtLeast(2), (width * height / this.width).coerceAtLeast(2), true)
+        // Por mitades: de un solo paso se perderían píxeles y se verían manchas.
+        var small = source
+        val target = (source.width / (1 + blur * 0.4f)).toInt().coerceAtLeast(20)
+        while (small.width / 2 > target) small = small.to(small.width / 2)
+        small = small.to(target)
+        while (small.width < 480) small = small.to(minOf(small.width * 2, 480))
+        return small
     }
 
     /** Imagen reducida en JPG para el móvil; no pasa por la caché de la TV. */

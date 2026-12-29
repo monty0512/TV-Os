@@ -2,12 +2,16 @@ package com.jhonatan.tvos.system
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 import com.jhonatan.tvos.BuildConfig
 import android.graphics.PixelFormat
 import android.view.View
@@ -38,6 +42,15 @@ class TvOsAccessibilityService : AccessibilityService() {
         instance = this
         Log.i(TAG, "accesibilidad conectada")
         TvDeckLink.start(this)
+        dreaming = false
+        ContextCompat.registerReceiver(
+            this, dreamReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_DREAMING_STARTED)
+                addAction(Intent.ACTION_DREAMING_STOPPED)
+            },
+            ContextCompat.RECEIVER_EXPORTED,
+        )
         // El filtro de imagen sigue a la escena del perfil activo, se cambie desde la TV o desde el móvil.
         filterJob?.cancel()
         filterJob = scope.launch {
@@ -54,11 +67,18 @@ class TvOsAccessibilityService : AccessibilityService() {
         pointer = null
         if (instance === this) instance = null
         scope.cancel()
+        runCatching { unregisterReceiver(dreamReceiver) }
         showFilter(0)
         super.onDestroy()
     }
 
     private var pointer: TvPointer? = null
+
+    private val dreamReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            dreaming = i.action == Intent.ACTION_DREAMING_STARTED
+        }
+    }
 
     private val scope = MainScope()
     private var filterJob: Job? = null
@@ -187,6 +207,11 @@ class TvOsAccessibilityService : AccessibilityService() {
 
         @Volatile
         private var instance: TvOsAccessibilityService? = null
+
+        /** El salvapantallas está puesto. */
+        @Volatile
+        var dreaming = false
+            private set
 
         val isRunning: Boolean get() = instance != null
 

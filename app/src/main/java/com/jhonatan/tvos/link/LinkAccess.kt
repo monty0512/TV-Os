@@ -7,7 +7,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /** Un móvil vinculado. De su clave solo se guarda la huella. */
-data class LinkedPhone(val id: String, val name: String, val keyHash: String, val profileId: String? = null)
+data class LinkedPhone(val id: String, val name: String, val keyHash: String, val profileId: String? = null, /** Última vez que tomó la TV. */ val usedAt: Long = 0)
 
 /** Quién puede entrar: el código que muestra la TV y los móviles ya vinculados. */
 class LinkAccess(
@@ -77,14 +77,15 @@ class LinkAccess(
     @Synchronized
     fun forget(id: String) = update(list.filterNot { it.id == id })
 
+    /** El móvil toma la TV con su perfil. */
     @Synchronized
-    fun setProfile(id: String, profileId: String) =
-        update(list.map { if (it.id == id) it.copy(profileId = profileId) else it })
+    fun use(id: String, profileId: String) =
+        update(list.map { if (it.id == id) it.copy(profileId = profileId, usedAt = now()) else it })
 
     private fun update(next: List<LinkedPhone>) {
         list = next
         val arr = JSONArray()
-        next.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("key", it.keyHash).put("profile", it.profileId ?: "")) }
+        next.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("key", it.keyHash).put("profile", it.profileId ?: "").put("used", it.usedAt)) }
         save(arr.toString())
     }
 
@@ -102,7 +103,7 @@ class LinkAccess(
             val arr = JSONArray(saved ?: "[]")
             List(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
-                LinkedPhone(o.getString("id"), o.getString("name"), o.getString("key"), o.optString("profile").ifEmpty { null })
+                LinkedPhone(o.getString("id"), o.getString("name"), o.getString("key"), o.optString("profile").ifEmpty { null }, o.optLong("used"))
             }
         }.getOrDefault(emptyList())
     }

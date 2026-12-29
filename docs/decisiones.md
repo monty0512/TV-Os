@@ -37,6 +37,17 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Instalación y actualización | Solo con el script de PC: `install` (APK + permisos) ofrece aplicar `cleanup` al final |
 | Nombre | TV-Os |
 
+## Decisiones de la v1.3.0 (reemplazan a las de arriba)
+| Tema | Decisión |
+|---|---|
+| Inicio | Imagen a pantalla completa de lo que se estaba viendo, barra de seis favoritas y, con ▼, "Continuar viendo" y todas las apps |
+| Menú lateral | Con ◀ desde el borde; sin apps |
+| Perfiles | El TV no los crea ni los elige: manda el último móvil que abrió TV Deck. Los que ya existían se conservan y se recuperan por nombre |
+| Temas | Solo se eligen, crean y editan en el móvil; el TV pinta colores ya calculados |
+| Favoritas | Compartidas con el móvil; gana el último cambio |
+| Fondos y foto | Llegan por el enlace; se quitó la página web local |
+| Primer arranque | Vincular un móvil o usar sin él |
+
 ## Decisiones tras el diagnóstico
 | Tema | Decisión |
 |---|---|
@@ -48,7 +59,7 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 ## Arquitectura
 - Kotlin + Jetpack Compose (foundation, sin tv-material), `minSdk 29` (Android 10), solo `armeabi-v7a`/sin código nativo. Presupuesto de memoria: < 70 MB PSS en Inicio (medido 78 MB antes de optimizar; ~20 MB son búferes de pantalla 1080p, fijos). Banners RGB_565, liberados solo cuando Android pide memoria (onTrimMemory) con TV-Os en segundo plano.
 - DataStore (ajustes y perfiles en JSON). Sin servicios en la nube.
-- Módulos: `home`, `controlcenter`, `profiles`, `settings`, `onboarding`, `wallpaper`, `weather`, `perf`.
+- Módulos: `home`, `controlcenter`, `scenes`, `settings`, `link`, `weather`, `perf`.
 - `tools/adb-kit/`: diagnóstico, instalación, limpieza y restauración.
 
 ## Riesgos conocidos

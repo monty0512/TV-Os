@@ -12,7 +12,9 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
-**v1.2.0 (sin probar aún en una TV):** puntero que se mueve desde el móvil, cerrar una app desde el móvil, sin apps técnicas del fabricante e iconos antiguos sin marco blanco.
+**v1.3.0 (sin probar aún en una TV):** Inicio a pantalla completa con menú lateral, Buscar, Control y Ajustes nuevos. El TV ya no tiene perfiles propios: usa el nombre, la foto, las favoritas y el tema de la última persona que abrió TV Deck en su móvil.
+
+**v1.2.0:** puntero que se mueve desde el móvil, cerrar una app desde el móvil, sin apps técnicas del fabricante e iconos antiguos sin marco blanco.
 
 **v1.1.0:** diseño de Phone Deck (Inicio, Apps, Escenas y Ajustes con las secciones abajo), iconos cuadrados, escenas Día/Tarde/Noche y enlace con la app TV Deck del móvil.
 
@@ -37,11 +39,13 @@ app/src/main/java/com/jhonatan/tvos/
 ├── MainActivity.kt          # Actividad HOME (botón Inicio del mando)
 ├── data/                    # Apps instaladas y ajustes (DataStore)
 ├── perf/                    # Modo adaptativo (low-RAM → efectos reducidos)
+├── link/                    # Enlace HTTPS con la app TV Deck del móvil
+├── system/                  # Servicio de accesibilidad, puntero, volumen, temporizador
 └── ui/
-    ├── TvOsRoot.kt          # Navegación entre pantallas
-    ├── home/                # Tarjeta grande, hora, clima y grupo de apps
+    ├── TvOsRoot.kt          # Navegación, fondo y tema
+    ├── deck/                # Marco, menú lateral, paneles y fondos
+    ├── home/  apps/  scenes/  settings/  controlcenter/  link/
     ├── edit/                # Ordenar y ocultar apps
-    ├── settings/            # Apariencia y accesibilidad
-    ├── components/          # Tiles y botones para el mando
-    └── theme/               # Colores, acento, texto grande, alto contraste
+    ├── components/          # Tiles, barras y botones para el mando
+    └── theme/               # Colores: los del tema del móvil o los propios
 ```

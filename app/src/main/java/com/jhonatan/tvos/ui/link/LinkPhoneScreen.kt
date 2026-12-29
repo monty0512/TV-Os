@@ -44,14 +44,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Vincular la app TV Deck del móvil: QR y código de 6 cifras. El código solo sirve con esta pantalla abierta. */
+/** Vincular la app TV Deck del móvil: QR y código de 6 cifras. El código solo sirve con esta pantalla abierta.
+ * [first] = primer arranque: se puede seguir sin móvil. */
 @Composable
-fun LinkPhoneScreen(onBack: () -> Unit) {
+fun LinkPhoneScreen(first: Boolean, onBack: () -> Unit) {
     val t = LocalTv.current
     val context = LocalContext.current
     val offer by TvDeckLink.offer.collectAsState()
     val linked by TvDeckLink.justLinked.collectAsState()
-    val phones by TvDeckLink.phones.collectAsState()
 
     DisposableEffect(Unit) {
         TvDeckLink.openPairing(context)
@@ -86,7 +86,7 @@ fun LinkPhoneScreen(onBack: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { qr?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) } }
         Column(Modifier.padding(start = 420.dp, top = 118.dp).width(480.dp)) {
-            TvText(stringResource(R.string.link_title), 30.sp, weight = FontWeight.ExtraBold)
+            TvText(stringResource(if (first) R.string.link_first else R.string.link_title), 30.sp, weight = FontWeight.ExtraBold, maxLines = 2)
             TvText(stringResource(R.string.link_steps), 17.sp, maxLines = 4, modifier = Modifier.padding(top = 12.dp))
             offer?.let {
                 TvText("${it.code.take(3)} ${it.code.drop(3)}", 50.sp, weight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
@@ -105,8 +105,7 @@ fun LinkPhoneScreen(onBack: () -> Unit) {
                 )
             }
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton(stringResource(R.string.back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
-                if (phones.isNotEmpty()) TvButton(stringResource(R.string.link_forget_all), onClick = { TvDeckLink.forgetAll(context) })
+                TvButton(stringResource(if (first) R.string.link_without else R.string.back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
             }
         }
     }

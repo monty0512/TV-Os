@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
 import java.util.UUID
 
 data class Profile(
@@ -25,16 +26,62 @@ data class Profile(
     val backgroundVersion: Long = 0,
     /** Momento en que se cambió la foto de perfil enviada desde el móvil; 0 = inicial con color. */
     val avatarVersion: Long = 0,
-)
+    /** Tema que tiene puesto en su móvil; null = todavía no ha llegado. */
+    val look: PhoneLook? = null,
+    /** Cuántas de las primeras apps son favoritas y cuándo cambiaron; 0 = nunca se unieron con las del móvil. */
+    val favorites: Int = FAVORITES,
+    val favoritesAt: Long = 0,
+) {
+    val favoriteApps: List<String> get() = settings.order.take(favorites)
+}
+
+/** Apps favoritas que se ven en el Inicio: las primeras del orden del perfil. */
+const val FAVORITES = 6
+
+/** Resultado de [ProfilesState.used]. */
+data class Used(val state: ProfilesState, val profile: Profile, val isNew: Boolean)
 
 data class ProfilesState(
     val profiles: List<Profile>,
     val activeId: String?,
-    /** false hasta terminar la bienvenida (pantalla 7 del diseño). */
+    /** false hasta vincular un móvil o elegir usar la TV sin él. */
     val onboarded: Boolean,
 ) {
     val active: Profile? get() = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull()
+
+    /**
+     * Alguien usa la TV desde su móvil. Su perfil es [mine]; si aún no tiene, el que se llame igual
+     * (así recupera lo suyo al vincular de nuevo), el que quedó sin nombre, o uno nuevo.
+     */
+    fun used(name: String, mine: String?, favorites: List<String>?, at: Long, claimed: Set<String>): Used {
+        val found = profiles.firstOrNull { it.id == mine }
+            ?: profiles.filter { sameName(it.name, name) }.let { same -> same.firstOrNull { it.id !in claimed } ?: same.firstOrNull() }
+            ?: profiles.firstOrNull { it.name.isBlank() && it.id !in claimed }
+        val base = found ?: Profile(UUID.randomUUID().toString(), name, profiles.size % PROFILE_COLORS)
+        val next = base.copy(name = name).let { if (favorites == null) it else it.withFavorites(favorites, at) }
+        val all = if (found == null) profiles + next else profiles.map { if (it.id == next.id) next else it }
+        return Used(copy(profiles = all, activeId = next.id, onboarded = true), next, found == null)
+    }
+
+    private fun Profile.withFavorites(list: List<String>, at: Long): Profile {
+        val joined = when {
+            // La primera vez se conservan detrás las que ya tenía la TV.
+            favoritesAt == 0L -> (list + favoriteApps).distinct()
+            at > favoritesAt -> list.distinct()
+            else -> return this
+        }
+        return copy(settings = settings.copy(order = joined + (settings.order - joined.toSet()), hidden = settings.hidden - joined.toSet()), favorites = joined.size, favoritesAt = at.coerceAtLeast(1))
+    }
+
+    companion object {
+        const val PROFILE_COLORS = 6
+
+        private fun sameName(a: String, b: String) = a.isNotBlank() && plain(a.trim()) == plain(b.trim())
+    }
 }
+
+/** Sin mayúsculas ni tildes, para comparar. */
+fun plain(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -64,41 +111,39 @@ class ProfileStore(private val context: Context) {
         s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(settings = transform(it.settings)) else it })
     }
 
-    /** Cambia los ajustes de todos los perfiles (bienvenida: favoritas, tema y tamaño iniciales). */
-    suspend fun updateAll(transform: (UserSettings) -> UserSettings) = edit { s ->
-        s.copy(profiles = s.profiles.map { it.copy(settings = transform(it.settings)) })
+    /** Cambia el orden desde la TV. Si toca a las favoritas, desde ahora manda este cambio sobre el del móvil. */
+    suspend fun reorder(transform: (UserSettings) -> UserSettings) = edit { s ->
+        s.copy(profiles = s.profiles.map { p ->
+            if (p.id != s.active?.id) return@map p
+            val next = p.copy(settings = transform(p.settings))
+            if (next.settings.order.take(FAVORITES) == p.settings.order.take(FAVORITES)) next
+            else next.copy(favorites = maxOf(p.favorites, FAVORITES), favoritesAt = if (p.favoritesAt == 0L) 0 else System.currentTimeMillis())
+        })
     }
 
     suspend fun setActive(id: String) = edit { it.copy(activeId = id) }
 
-    suspend fun addProfile(name: String, color: Int) = edit { s ->
-        // Un perfil nuevo parte de los ajustes del activo, para no empezar de cero.
-        val base = s.active?.settings ?: UserSettings()
-        val p = Profile(UUID.randomUUID().toString(), name.trim(), color, base)
-        s.copy(profiles = s.profiles + p, activeId = s.activeId ?: p.id)
+    /** Ver [ProfilesState.used]. */
+    suspend fun use(name: String, mine: String?, favorites: List<String>?, at: Long, claimed: Set<String>): Used {
+        lateinit var result: Used
+        edit { s -> s.used(name, mine, favorites, at, claimed).also { result = it }.state }
+        return result
     }
 
-    suspend fun renameProfile(id: String, name: String, color: Int) = edit { s ->
-        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(name = name.trim(), color = color) else it })
-    }
-
-    /** version = 0 quita el fondo. */
-    suspend fun setBackground(id: String, version: Long) = edit { s ->
-        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(backgroundVersion = version) else it })
-    }
+    suspend fun setLook(id: String, look: PhoneLook) = change(id) { it.copy(look = look) }
 
     /** version = 0 quita la foto. */
-    suspend fun setAvatar(id: String, version: Long) = edit { s ->
-        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(avatarVersion = version) else it })
+    suspend fun setAvatar(id: String, version: Long) = change(id) { it.copy(avatarVersion = version) }
+
+    /** Termina la primera vez. Sin móvil hace falta un perfil donde guardar: queda sin nombre y lo adopta el primer móvil. */
+    suspend fun completeOnboarding() = edit { s ->
+        if (s.profiles.isNotEmpty()) s.copy(onboarded = true)
+        else Profile(UUID.randomUUID().toString(), "", 0).let { ProfilesState(listOf(it), it.id, onboarded = true) }
     }
 
-    suspend fun removeProfile(id: String) = edit { s ->
-        if (s.profiles.size <= 1) return@edit s
-        val rest = s.profiles.filterNot { it.id == id }
-        s.copy(profiles = rest, activeId = if (s.activeId == id) rest.first().id else s.activeId)
+    private suspend fun change(id: String, transform: (Profile) -> Profile) = edit { s ->
+        s.copy(profiles = s.profiles.map { if (it.id == id) transform(it) else it })
     }
-
-    suspend fun completeOnboarding() = edit { it.copy(onboarded = true) }
 
     private suspend fun edit(transform: (ProfilesState) -> ProfilesState) {
         context.dataStore.edit { prefs -> write(prefs, transform(read(prefs))) }
@@ -120,6 +165,9 @@ class ProfileStore(private val context: Context) {
                 color = o.optInt("color", 0),
                 backgroundVersion = o.optLong("bgVersion", 0),
                 avatarVersion = o.optLong("avatarVersion", 0),
+                look = PhoneLook.restore(o.optString("look")),
+                favorites = o.optInt("favorites", FAVORITES),
+                favoritesAt = o.optLong("favoritesAt", 0),
                 settings = UserSettings.fromJson(o.optJSONObject("settings")),
             )
         }
@@ -136,6 +184,9 @@ class ProfileStore(private val context: Context) {
                     .put("color", it.color)
                     .put("bgVersion", it.backgroundVersion)
                     .put("avatarVersion", it.avatarVersion)
+                    .put("look", it.look?.json ?: "")
+                    .put("favorites", it.favorites)
+                    .put("favoritesAt", it.favoritesAt)
                     .put("settings", it.settings.toJson()),
             )
         }

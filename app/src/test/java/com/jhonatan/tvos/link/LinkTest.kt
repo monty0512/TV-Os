@@ -1,5 +1,6 @@
 package com.jhonatan.tvos.link
 
+import com.jhonatan.tvos.data.PhoneLook
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -44,6 +45,11 @@ class LinkTest {
         override fun scenes() = JSONObject().put("activa", "tarde")
         override fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?) = (id == "tarde").also { calls += "escena $id $brightness $warmth $volume" }
         override fun useProfile(id: String) = id == "p1"
+        override fun use(phone: LinkedPhone, name: String, favorites: List<String>?, at: Long, claimed: Set<String>) =
+            JSONObject().put("perfil", JSONObject().put("id", "p1").put("nombre", name)).also { calls += "activo $name $favorites $at" }
+        override fun setTheme(profileId: String, look: PhoneLook) = look.photos.toList().also { calls += "tema $profileId ${look.day.name}" }
+        override fun themePhoto(sha: String, jpeg: ByteArray) = true.also { calls += "foto ${jpeg.size}" }
+        override fun setPhoto(profileId: String, jpeg: ByteArray) = true.also { calls += "retrato $profileId ${jpeg.size}" }
         override fun powerOff() = false
         override fun pointer(x: Int, y: Int, wheel: Int, click: Boolean) = (if (click) "tvos" else "").also { calls += "puntero $x $y $wheel $click" }
         override fun closeApp(packageName: String) = packageName == "com.uno"
@@ -55,7 +61,7 @@ class LinkTest {
     private var saved: String? = null
     private var clock = 1_000_000L
     private var access = LinkAccess(null, { clock }) { saved = it }
-    private val server = LinkServer(identity, listOf(0)) { LinkApi(access, tv).handle(it) }.apply { assertTrue(start(InetAddress.getLoopbackAddress())) }
+    private val server = LinkServer(identity, listOf(0), maxBody = { p, t -> LinkApi(access, tv).maxBody(p, t) }) { LinkApi(access, tv).handle(it) }.apply { assertTrue(start(InetAddress.getLoopbackAddress())) }
 
     @After fun end() { server.stop(); file.delete() }
 
@@ -71,7 +77,7 @@ class LinkTest {
 
     private val factory = client()
 
-    private fun call(method: String, path: String, token: String? = null, body: String? = null): Pair<Int, ByteArray> {
+    private fun call(method: String, path: String, token: String? = null, body: String? = null, bytes: ByteArray? = body?.toByteArray()): Pair<Int, ByteArray> {
         val c = URL("https://127.0.0.1:${server.port}$path").openConnection() as HttpsURLConnection
         c.sslSocketFactory = factory
         c.setHostnameVerifier { _, _ -> true }
@@ -79,7 +85,7 @@ class LinkTest {
         c.readTimeout = 5_000
         c.requestMethod = method
         token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
-        if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray()) } }
+        if (bytes != null) { c.doOutput = true; c.outputStream.use { it.write(bytes) } }
         val code = c.responseCode
         return code to ((if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0))
     }
@@ -116,6 +122,26 @@ class LinkTest {
         assertEquals(400, call("POST", "/v1/cerrar", key, "{}").first)
     }
 
+    @Test fun perfilYTema() {
+        val key = link()
+        val photo = ByteArray(300_000) { it.toByte() }
+        val sha = LinkIdentity.sha256(photo)
+        val theme = """{"nombre":"Mío","claro":false,"fondo":{"tipo":"foto","colores":["#101010"],"foto":"$sha","difuminar":20,"oscurecer":30},"tarjeta":"#80202020","texto":"#ffffff","tenue":"#aaaaaa","linea":"#333333","acento":"#5b8cff","sobreAcento":"#000000","esquinas":20,"tamano":100}"""
+        assertEquals("antes hay que decir quién es", 409, call("POST", "/v1/tema", key, """{"auto":false,"tema":$theme}""").first)
+        assertEquals(400, call("POST", "/v1/activo", key, """{"nombre":"  "}""").first)
+        assertEquals(200, call("POST", "/v1/activo", key, """{"nombre":"Jhonatan","favoritas":["com.uno"],"cuando":5}""").first)
+        val (code, body) = call("POST", "/v1/tema", key, """{"auto":false,"tema":$theme}""")
+        assertEquals(200, code)
+        assertEquals(sha, JSONObject(String(body)).getJSONArray("faltan").getString(0))
+        assertEquals(200, call("POST", "/v1/tema/foto?id=$sha", key, bytes = photo).first)
+        assertEquals("la huella no coincide", 400, call("POST", "/v1/tema/foto?id=${"0".repeat(64)}", key, bytes = photo).first)
+        assertEquals("tema incompleto", 400, call("POST", "/v1/tema", key, """{"auto":true,"dia":$theme}""").first)
+        assertEquals(200, call("POST", "/v1/perfil/foto", key, bytes = ByteArray(9)).first)
+        // La TV corta sin leer lo que sobra: el cliente ve un 413 o la conexión cortada.
+        assertTrue(runCatching { call("POST", "/v1/perfil/foto", key, bytes = photo).first }.getOrDefault(413) == 413)
+        assertEquals(listOf("activo Jhonatan [\"com.uno\"] 5".replace("\"", ""), "tema p1 Mío", "foto 300000", "retrato p1 9"), tv.calls.toList())
+    }
+
     @Test fun sinClaveNoEntra() {
         assertEquals(200, call("GET", "/v1/hola").first)
         val key = link()
@@ -123,7 +149,7 @@ class LinkTest {
             assertEquals(it, 401, call("GET", "/v1/$it").first)
             assertEquals(it, 401, call("GET", "/v1/$it", key + "x").first)
         }
-        listOf("abrir", "volumen", "temporizador", "perfil", "escena", "puntero", "cerrar", "apagar", "olvidar").forEach { assertEquals(it, 401, call("POST", "/v1/$it", body = "{}").first) }
+        listOf("abrir", "volumen", "temporizador", "perfil", "escena", "puntero", "cerrar", "activo", "tema", "tema/foto", "perfil/foto", "apagar", "olvidar").forEach { assertEquals(it, 401, call("POST", "/v1/$it", body = "{}").first) }
         assertTrue(tv.calls.isEmpty())
     }
 

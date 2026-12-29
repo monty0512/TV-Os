@@ -12,7 +12,10 @@ import android.provider.Settings
 import com.jhonatan.tvos.MainActivity
 import com.jhonatan.tvos.data.AppIcons
 import com.jhonatan.tvos.data.AppRepository
+import com.jhonatan.tvos.data.Backgrounds
 import com.jhonatan.tvos.data.Images
+import com.jhonatan.tvos.data.PhoneLook
+import com.jhonatan.tvos.data.PhotoKind
 import com.jhonatan.tvos.data.ProfileStore
 import com.jhonatan.tvos.data.Scene
 import com.jhonatan.tvos.data.SceneId
@@ -24,6 +27,8 @@ import com.jhonatan.tvos.system.Power
 import com.jhonatan.tvos.system.SleepTimer
 import com.jhonatan.tvos.system.TvOsAccessibilityService
 import com.jhonatan.tvos.system.Volume
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -56,8 +61,10 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
             .put("perfil", if (active == null) JSONObject.NULL else JSONObject().put("id", active.id).put("nombre", active.name))
             .put("miPerfilActivo", active != null && active.id == phone.profileId)
             .put("enInicio", MainActivity.isVisible)
+            .put("salvapantallas", TvOsAccessibilityService.dreaming)
+            .put("escena", active?.takeIf { it.id == phone.profileId }?.settings?.activeScene?.let(::sceneName) ?: JSONObject.NULL)
             .put("apps", appsVersion(launchable()))
-            .put("puede", JSONObject().put("apagar", Power.isAvailable(context)).put("puntero", Power.isAvailable(context)).put("cerrar", Power.isAvailable(context)).put("viendo", content.hasPermission()))
+            .put("puede", JSONObject().put("apagar", Power.isAvailable(context)).put("puntero", Power.isAvailable(context)).put("cerrar", Power.isAvailable(context)).put("viendo", content.hasPermission()).put("activo", true).put("tema", true).put("foto", true))
     }
 
     private fun launchable(): List<ResolveInfo> {
@@ -158,7 +165,7 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
             val v = s.scene(scene)
             JSONObject().put("id", id).put("brillo", v.brightness).put("calidez", v.warmth).put("volumen", if (v.volume < 0) JSONObject.NULL else v.volume)
         }
-        return JSONObject().put("activa", SCENES.entries.firstOrNull { it.value == s.activeScene }?.key ?: JSONObject.NULL).put("escenas", JSONArray(list))
+        return JSONObject().put("activa", s.activeScene?.let(::sceneName) ?: JSONObject.NULL).put("escenas", JSONArray(list))
     }
 
     override fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?): Boolean {
@@ -182,6 +189,42 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
         return true
     }
 
+    private fun sceneName(id: SceneId) = SCENES.entries.first { it.value == id }.key
+
+    override fun use(phone: LinkedPhone, name: String, favorites: List<String>?, at: Long, claimed: Set<String>): JSONObject {
+        val now = System.currentTimeMillis()
+        // Un reloj adelantado en el móvil no debe ganar para siempre.
+        val used = runBlocking { store.use(name, phone.profileId, favorites, at.coerceAtMost(now), claimed) }
+        val p = used.profile
+        return JSONObject()
+            .put("perfil", JSONObject().put("id", p.id).put("nombre", p.name))
+            .put("ahora", now)
+            .put("favoritas", JSONArray(p.favoriteApps))
+            .put("cuando", p.favoritesAt)
+            .put("nuevo", used.isNew)
+            .put("guardados", JSONArray(if (used.isNew) used.state.profiles.filter { it.id != p.id && it.id !in claimed && it.name.isNotBlank() }.map { it.name } else emptyList<String>()))
+    }
+
+    override fun setTheme(profileId: String, look: PhoneLook): List<String>? {
+        if (profilesNow().profiles.none { it.id == profileId }) return null
+        runBlocking { store.setLook(profileId, look) }
+        Backgrounds.keepThemePhotos(context, profilesNow().profiles.flatMapTo(HashSet()) { it.look?.photos.orEmpty() })
+        return look.photos.filterNot { Backgrounds.themePhoto(context, it).exists() }
+    }
+
+    override fun themePhoto(sha: String, jpeg: ByteArray): Boolean {
+        // Solo las que pidió la TV: así no se llena el disco.
+        val wanted = profilesNow().profiles.any { sha in it.look?.photos.orEmpty() }
+        return wanted && Backgrounds.saveThemePhoto(context, sha, jpeg).also { if (it) _photos.value++ }
+    }
+
+    override fun setPhoto(profileId: String, jpeg: ByteArray): Boolean {
+        if (jpeg.isEmpty()) Backgrounds.delete(context, PhotoKind.AVATAR, profileId)
+        else if (!runCatching { Backgrounds.save(context, PhotoKind.AVATAR, profileId, jpeg) }.getOrDefault(false)) return false
+        runBlocking { store.setAvatar(profileId, if (jpeg.isEmpty()) 0 else System.currentTimeMillis()) }
+        return true
+    }
+
     override fun powerOff() = Power.turnOff(context)
 
     override fun pointer(x: Int, y: Int, wheel: Int, click: Boolean): String? = TvOsAccessibilityService.pointer { p ->
@@ -190,11 +233,15 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
 
     override fun closeApp(packageName: String) = isListed(packageName) && TvOsAccessibilityService.close(packageName)
 
-    private companion object {
-        val SCENES = linkedMapOf("dia" to SceneId.DAY, "tarde" to SceneId.AFTERNOON, "noche" to SceneId.NIGHT)
-        const val MUSIC = AudioManager.STREAM_MUSIC
-        const val ICON_PX = 192
-        const val MAX_WATCHING = 20
-        const val SHELF_MS = 15_000L
+    companion object {
+        /** Sube cuando llega la foto de un tema: la pantalla la carga entonces. */
+        private val _photos = MutableStateFlow(0)
+        val photos: StateFlow<Int> = _photos
+
+        private val SCENES = linkedMapOf("dia" to SceneId.DAY, "tarde" to SceneId.AFTERNOON, "noche" to SceneId.NIGHT)
+        private const val MUSIC = AudioManager.STREAM_MUSIC
+        private const val ICON_PX = 192
+        private const val MAX_WATCHING = 20
+        private const val SHELF_MS = 15_000L
     }
 }

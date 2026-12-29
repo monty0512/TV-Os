@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -59,28 +60,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
+import com.jhonatan.tvos.data.PhoneTheme
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.SceneId
 import com.jhonatan.tvos.data.Sky
-import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.Weather
 import com.jhonatan.tvos.data.WeatherNow
 import com.jhonatan.tvos.data.darken
-import com.jhonatan.tvos.ui.components.AppFace
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.ProfileAvatar
 import com.jhonatan.tvos.ui.components.displayName
-import com.jhonatan.tvos.ui.components.focusRing
 import com.jhonatan.tvos.ui.components.remoteClickable
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
+import com.jhonatan.tvos.ui.theme.brush
 import kotlinx.coroutines.delay
 import java.util.Date
 
 /** Margen lateral de todas las pantallas (deja libre el borde que algunas TV recortan). */
 val SidePadding = 48.dp
-private val PanelRadius = 26.dp
-private const val MENU_APPS = 4
 
 /** Secciones, en el orden del menú lateral. */
 enum class Section(@StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -120,6 +118,18 @@ fun Backdrop(art: Art, modifier: Modifier = Modifier) {
     }
 }
 
+/** Fondo del tema del móvil, con su foto si ya llegó. */
+@Composable
+fun ThemeBackdrop(theme: PhoneTheme, photo: ImageBitmap?) {
+    val brush = remember(theme) { theme.brush() }
+    Box(Modifier.fillMaxSize().background(brush)) {
+        if (photo != null) {
+            Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (theme.dim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = theme.dim / 100f)))
+        }
+    }
+}
+
 /**
  * Marco de las secciones: el contenido y el menú lateral, que se abre con ◀ desde el borde
  * o llevando el puntero al borde izquierdo.
@@ -132,11 +142,10 @@ fun DeckFrame(
     /** Hay algo encima (el menú o Control): al cerrarse, el foco vuelve a donde estaba. */
     covered: Boolean,
     profile: Profile?,
-    apps: List<TvApp>,
+    /** El móvil de esa persona tiene la app abierta. */
+    near: Boolean,
     onMenu: (Boolean) -> Unit,
-    onProfile: () -> Unit,
     onSection: (Section) -> Unit,
-    onLaunch: (TvApp) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val focus = LocalFocusManager.current
@@ -162,7 +171,7 @@ fun DeckFrame(
                 .focusGroup(),
             content = content,
         )
-        if (menuOpen) SideMenu(section, profile, apps, onMenu, onProfile, onSection, onLaunch)
+        if (menuOpen) SideMenu(section, profile, near, onMenu, onSection)
         else Box(
             Modifier.width(14.dp).fillMaxHeight().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) onMenu(true) }
@@ -176,11 +185,10 @@ fun DeckFrame(
 private fun SideMenu(
     section: Section,
     profile: Profile?,
-    apps: List<TvApp>,
+    /** El móvil de esa persona tiene la app abierta. */
+    near: Boolean,
     onMenu: (Boolean) -> Unit,
-    onProfile: () -> Unit,
     onSection: (Section) -> Unit,
-    onLaunch: (TvApp) -> Unit,
 ) {
     val t = LocalTv.current
     val fallback = stringResource(R.string.profile_default)
@@ -199,9 +207,8 @@ private fun SideMenu(
             Modifier
                 .padding(20.dp)
                 .width(250.dp)
-                .fillMaxHeight()
-                .background(t.card, RoundedCornerShape(PanelRadius))
-                .border(1.dp, t.line, RoundedCornerShape(PanelRadius))
+                .background(t.card, RoundedCornerShape(t.radius))
+                .border(1.dp, t.line, RoundedCornerShape(t.radius))
                 .onPreviewKeyEvent { event ->
                     val n = event.nativeKeyEvent
                     if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent false
@@ -213,10 +220,16 @@ private fun SideMenu(
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
         ) {
-            MenuRow(stringResource(R.string.cc_switch_profile), 44.dp, onProfile) { fg ->
-                if (profile != null) ProfileAvatar(profile, 32.dp, fallback)
-                TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.Bold, color = fg, modifier = Modifier.weight(1f))
-                TvText(clock(), 14.sp, color = fg.copy(alpha = 0.75f))
+            Row(Modifier.height(52.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (profile != null) ProfileAvatar(profile, 36.dp, fallback)
+                Column(Modifier.weight(1f)) {
+                    TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (near) Box(Modifier.size(7.dp).background(Color(0xFF3ECF8E), CircleShape))
+                        TvText(stringResource(if (near) R.string.phone_near else R.string.phone_away), 12.sp, color = t.fgMuted)
+                    }
+                }
+                TvText(clock(), 14.sp, color = t.fgMuted)
             }
             Box(Modifier.height(8.dp))
             Section.entries.forEach { s ->
@@ -224,16 +237,6 @@ private fun SideMenu(
                 MenuRow(name, 40.dp, { onSection(s) }, if (s == section) Modifier.focusRequester(current) else Modifier, s == section) { fg ->
                     Glyph(s.icon, 21.dp, fg)
                     TvText(name, 15.5.sp, weight = FontWeight.SemiBold, color = fg)
-                }
-            }
-            if (apps.isNotEmpty()) TvText(
-                stringResource(R.string.menu_apps), 13.sp, weight = FontWeight.SemiBold, color = t.fgMuted,
-                modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
-            )
-            apps.take(MENU_APPS).forEach { app ->
-                MenuRow(app.label, 36.dp, { onLaunch(app) }) { fg ->
-                    AppFace(app, Modifier.size(36.dp, 20.dp).clip(RoundedCornerShape(5.dp)))
-                    TvText(app.label, 15.sp, weight = FontWeight.Medium, color = fg)
                 }
             }
         }
@@ -257,7 +260,7 @@ fun MenuRow(
         modifier
             .fillMaxWidth()
             .height(height)
-            .background(if (focused) t.fg else if (current) t.tile else Color.Transparent, RoundedCornerShape(13.dp))
+            .background(if (focused) t.accent else if (current) t.tile else Color.Transparent, RoundedCornerShape(13.dp))
             .semantics { contentDescription = description }
             .remoteClickable(onClick = onClick, onFocus = {
                 focused = it
@@ -266,7 +269,7 @@ fun MenuRow(
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) { content(if (focused) t.card else t.fg) }
+    ) { content(if (focused) t.onAccent else t.fg) }
 }
 
 /** Hora, que se actualiza al cambiar el minuto. */
@@ -283,24 +286,22 @@ fun clock(): String {
     return DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", Date(now)).toString()
 }
 
-/** Clima, hora y perfil, arriba a la derecha. OK cambia de perfil. */
+/** Clima, hora y quién usa la TV, arriba a la derecha. */
 @Composable
-fun BoxScope.StatusPill(weather: WeatherNow?, profile: Profile?, onProfile: () -> Unit) {
+fun BoxScope.StatusPill(weather: WeatherNow?, profile: Profile?) {
     val t = LocalTv.current
     val fallback = stringResource(R.string.profile_default)
-    Pressable(onProfile, stringResource(R.string.cc_switch_profile), 20.dp, Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp)) {
-        Row(
-            Modifier.height(40.dp).background(t.card.copy(alpha = 0.76f), RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (weather != null) Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(weather.icon(), 18.dp, t.fg)
-                TvText("${weather.tempC}°", 15.sp, weight = FontWeight.SemiBold)
-            }
-            TvText(clock(), 15.sp, weight = FontWeight.SemiBold)
-            if (profile != null) ProfileAvatar(profile, 30.dp, fallback)
+    Row(
+        Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).height(40.dp).background(t.card.copy(alpha = 0.76f), RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (weather != null) Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(weather.icon(), 18.dp, t.fg)
+            TvText("${weather.tempC}°", 15.sp, weight = FontWeight.SemiBold)
         }
+        TvText(clock(), 15.sp, weight = FontWeight.SemiBold)
+        if (profile != null) ProfileAvatar(profile, 30.dp, fallback)
     }
 }
 
@@ -323,23 +324,10 @@ private fun WeatherNow.icon(): Int = when (Weather.sky(code)) {
 @Composable
 fun BoxScope.SectionTitle(text: String) = TvText(text, 30.sp, weight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.TopStart).padding(start = SidePadding, top = 34.dp))
 
-/** Zona que se puede elegir y que solo se marca al recibir el foco. */
-@Composable
-fun Pressable(onClick: () -> Unit, description: String, radius: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier
-            .focusRing(focused, radius, gap = 0.dp)
-            .semantics { contentDescription = description }
-            .remoteClickable(onClick = onClick, onFocus = { focused = it }),
-        contentAlignment = Alignment.Center,
-    ) { content() }
-}
-
 /** Panel translúcido. Sin desenfoque: en una TV con poca memoria costaría fluidez. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, alpha: Float = 0.92f, content: @Composable BoxScope.() -> Unit) {
     val t = LocalTv.current
-    val shape = RoundedCornerShape(PanelRadius)
+    val shape = RoundedCornerShape(t.radius)
     Box(modifier.background(t.card.copy(alpha = alpha), shape).border(1.dp, t.line, shape), content = content)
 }

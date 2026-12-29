@@ -26,11 +26,31 @@ object Backgrounds {
         return if (version == 0L) null else "file://${file(context, kind, profile.id).absolutePath}?v=$version"
     }
 
+    private fun themeFolder(context: Context) = File(context.filesDir, "themes").apply { mkdirs() }
+
+    /** Foto de fondo de un tema del móvil; se guarda por su huella y la comparten los temas que la usen. */
+    fun themePhoto(context: Context, sha: String) = File(themeFolder(context), "$sha.jpg")
+
+    fun saveThemePhoto(context: Context, sha: String, bytes: ByteArray): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth !in 1..MAX_THEME_PX || bounds.outHeight !in 1..MAX_THEME_PX) return false
+        val file = themePhoto(context, sha)
+        val part = File(file.path + ".tmp")
+        part.writeBytes(bytes)
+        return part.renameTo(file)
+    }
+
+    /** Borra las fotos que ya no usa ningún perfil. */
+    fun keepThemePhotos(context: Context, used: Set<String>) {
+        themeFolder(context).listFiles()?.forEach { if (it.name.removeSuffix(".jpg") !in used) it.delete() }
+    }
+
+    private const val MAX_THEME_PX = 2_600
+
     fun delete(context: Context, kind: PhotoKind, profileId: String) {
         file(context, kind, profileId).delete()
     }
-
-    fun deleteAll(context: Context, profileId: String) = PhotoKind.entries.forEach { delete(context, it, profileId) }
 
     /**
      * Guarda la foto respetando la rotación de la cámara, recortada al centro con la proporción del tipo

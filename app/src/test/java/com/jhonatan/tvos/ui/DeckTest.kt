@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import com.jhonatan.tvos.data.Density
+import com.jhonatan.tvos.data.PhoneTheme
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.Scene
 import com.jhonatan.tvos.data.SceneId
@@ -35,15 +36,16 @@ import com.jhonatan.tvos.ui.controlcenter.ControlCenter
 import com.jhonatan.tvos.ui.deck.Art
 import com.jhonatan.tvos.ui.deck.Backdrop
 import com.jhonatan.tvos.ui.deck.StatusPill
+import com.jhonatan.tvos.ui.deck.ThemeBackdrop
 import com.jhonatan.tvos.ui.link.LinkPhoneScreen
-import com.jhonatan.tvos.ui.profiles.ProfilesScreen
-import com.jhonatan.tvos.data.ProfilesState
 import com.jhonatan.tvos.ui.deck.DeckFrame
 import com.jhonatan.tvos.ui.deck.Section
 import com.jhonatan.tvos.ui.edit.EditScreen
 import com.jhonatan.tvos.ui.home.Hero
 import com.jhonatan.tvos.ui.home.HomeScreen
 import com.jhonatan.tvos.ui.scenes.ScenesScreen
+import com.jhonatan.tvos.ui.settings.PhoneRow
+import com.jhonatan.tvos.ui.settings.SettingsActions
 import com.jhonatan.tvos.ui.settings.SettingsScreen
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.tvColors
@@ -85,6 +87,11 @@ class DeckTest {
     private var section by mutableStateOf(Section.HOME)
     private var row by mutableStateOf(false)
     private var menu by mutableStateOf(false)
+    private var look: PhoneTheme? = null
+    private val phones = listOf(
+        PhoneRow("a", "Mi 9T", Profile("p", "Jhonatan", 0), "Laguna", true, 1),
+        PhoneRow("b", "Redmi", Profile("q", "Pepi", 4), "Cerezo", false, System.currentTimeMillis() - 2 * 3_600_000),
+    )
     private var art by mutableStateOf(Art(null, Color(0xFF0A2BD6)))
 
     private fun banner(color: Int) = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.asImageBitmap()
@@ -102,12 +109,13 @@ class DeckTest {
         val profile = Profile("p", "Jhonatan", 0, settings)
         val weather = WeatherNow(19, 2, "Bogotá", 9, 20, sunset = 0, sunrise = 23 * 60)
         rule.setContent {
-            CompositionLocalProvider(LocalTv provides tvColors(settings, 12)) {
-                Backdrop(art)
-                if (section != Section.HOME) Box(Modifier.fillMaxSize().background(LocalTv.current.bg.copy(alpha = 0.75f)))
+            CompositionLocalProvider(LocalTv provides tvColors(settings, 12, look)) {
+                val theme = look
+                if (theme != null && section != Section.HOME) ThemeBackdrop(theme, null) else Backdrop(art)
+                if (theme == null && section != Section.HOME) Box(Modifier.fillMaxSize().background(LocalTv.current.bg.copy(alpha = 0.75f)))
                 DeckFrame(
-                    section, menu, menu, profile, apps, { menu = it }, { calls += "perfil" },
-                    { section = it; calls += it.name; menu = false }, { calls += it.label },
+                    section, menu, menu, profile, true, { menu = it },
+                    { section = it; calls += it.name; menu = false },
                 ) {
                     when (section) {
                         Section.APPS -> AppsScreen(apps, inputs, settings.density, { calls += it.label }, { calls += it.label }, { calls += "editar ${it.label}" }, { row = true; section = Section.HOME })
@@ -117,15 +125,18 @@ class DeckTest {
                             { settings = settings.copy(activeScene = it) },
                             { id, s -> settings = settings.copy(activeScene = id, scenes = settings.scenes + (id to s)) },
                         )
-                        Section.SETTINGS -> SettingsScreen(settings, 1, { settings = it(settings) }, {}, {}, {}, {}, {})
+                        Section.SETTINGS -> SettingsScreen(
+                            settings, apps.take(6), 3, phones, { settings = it(settings) },
+                            SettingsActions({ calls += "ordenar" }, { calls += "vincular" }, { calls += "olvidar $it" }),
+                        )
                         else -> HomeScreen(
                             apps, hero, art.image == null || art.wide, false, 0, row, { row = it }, profile, weather, {},
-                            { calls += it.label }, { calls += it.title }, { calls += "editar ${it.label}" }, { section = Section.APPS }, { calls += "perfil" },
+                            { calls += it.label }, { calls += it.title }, { calls += "editar ${it.label}" }, { section = Section.APPS },
                         )
                     }
-                    if (section != Section.HOME && section != Section.APPS) StatusPill(weather, profile) { calls += "perfil" }
+                    if (section != Section.HOME && section != Section.APPS) StatusPill(weather, profile)
                 }
-                if (section == Section.CONTROL) ControlCenter(profile, {}, { section = Section.HOME })
+                if (section == Section.CONTROL) ControlCenter(profile, { section = Section.HOME })
             }
         }
         rule.waitForIdle()
@@ -159,7 +170,7 @@ class DeckTest {
         press(RIGHT, OK)
         assertEquals(items[1].title, calls.last())
         press(UP)
-        focused("Cambiar perfil")
+        focused(items[1].title)
     }
 
     @Test fun continuarViendo() {
@@ -252,7 +263,97 @@ class DeckTest {
         press(LEFT, DOWN, DOWN)
         focused("Apagar TV")
         press(DOWN, UP, UP, UP, UP, UP)
-        focused("Cambiar perfil")
+        rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
+    }
+
+    @Test fun ajustes() {
+        show(Section.SETTINGS)
+        focused("Inicio y apps")
+        shot("9-ajustes")
+        press(DOWN, RIGHT)
+        assertEquals("◀ ▶ cambian el valor en la misma fila", Density.COMPACT, settings.density)
+        press(LEFT, LEFT, LEFT)
+        assertEquals(Density.LARGE, settings.density)
+        assertFalse("en el primer valor no abre el menú", menu)
+        shot("9-ajustes-opcion")
+        press(DOWN, OK)
+        assertEquals("ordenar", calls.last())
+        press(DOWN, OK)
+        assertTrue(settings.highContrast)
+        press(OK, UP, UP, UP)
+        focused("Inicio y apps")
+        press(DOWN)
+        back()
+        focused("Inicio y apps")
+        press(RIGHT, DOWN, DOWN, OK)
+        shot("9-ajustes-clima")
+        back()
+        focused("Elegir la ciudad")
+        press(UP, UP, RIGHT, RIGHT, DOWN)
+        focused("Wi-Fi")
+        press(DOWN, DOWN, DOWN)
+        focused("Memoria")
+        shot("9-ajustes-tv")
+        press(LEFT)
+        focused("Wi-Fi")
+        press(LEFT)
+        assertTrue(menu)
+    }
+
+    @Test fun celulares() {
+        look = laguna
+        show(Section.SETTINGS)
+        press(RIGHT, RIGHT, DOWN)
+        focused("Vincular otro celular")
+        shot("9-ajustes-celulares")
+        press(OK)
+        assertEquals("vincular", calls.last())
+        press(DOWN, OK)
+        focused("Jhonatan")
+        shot("9-ajustes-desvincular")
+        back()
+        focused("Vincular otro celular")
+        press(DOWN, OK, DOWN, OK)
+        assertEquals("olvidar b", calls.last())
+        focused("Vincular otro celular")
+        press(UP)
+        focused("Celulares")
+    }
+
+    private fun back() {
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    private val laguna = theme(false, "#06263f", "#0b5a78", "#0f6e68", card = "#570c0a18", text = "#f6f7ff", muted = "#c3d3dc", accent = "#6fe3f2")
+
+    private fun theme(light: Boolean, vararg colors: String, card: String, text: String, muted: String, accent: String) = PhoneTheme.parse(
+        JSONObject("""{"nombre":"Prueba","claro":$light,"fondo":{"tipo":"difuminado","colores":${org.json.JSONArray(colors.toList())},"direccion":"diagonal"},"tarjeta":"$card","texto":"$text","tenue":"$muted","linea":"#2effffff","acento":"$accent","sobreAcento":"${if (light) "#ffffff" else "#10131a"}","esquinas":24,"tamano":100}"""),
+    )
+
+    @Test fun temaDelCelular() {
+        look = laguna
+        art = Art(picture(1280, 720), Color.Gray)
+        show(Section.HOME)
+        shot("t-inicio")
+        press(LEFT)
+        shot("t-menu")
+        listOf(Section.APPS, Section.SCENES, Section.SEARCH, Section.SETTINGS, Section.CONTROL).forEach {
+            rule.runOnIdle { section = it; menu = false }
+            rule.waitForIdle()
+            shot("t-${it.name.lowercase()}")
+        }
+    }
+
+    @Test fun temaClaroDelCelular() {
+        look = theme(true, "#f3ede1", card = "#fffaf1", text = "#2b2418", muted = "#74654f", accent = "#9a4708")
+        show(Section.SETTINGS)
+        shot("u-ajustes")
+        listOf(Section.APPS, Section.SCENES, Section.HOME).forEach {
+            rule.runOnIdle { section = it }
+            rule.waitForIdle()
+            shot("u-${it.name.lowercase()}")
+        }
     }
 
     @Test fun textoGrandeYClaro() {
@@ -260,7 +361,7 @@ class DeckTest {
         shot("c-inicio")
         press(DOWN)
         shot("c-continuar")
-        listOf(Section.APPS, Section.SCENES, Section.CONTROL).forEach {
+        listOf(Section.APPS, Section.SCENES, Section.SETTINGS, Section.CONTROL).forEach {
             rule.runOnIdle { section = it }
             rule.waitForIdle()
             shot("c-${it.name.lowercase()}")
@@ -279,25 +380,15 @@ class DeckTest {
         assertEquals(Section.HOME, section)
     }
 
-    @Test fun perfiles() {
-        rule.setContent {
-            CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
-                Backdrop(Art(null, Color(0xFF0A2BD6)))
-                ProfilesScreen(ProfilesState(listOf(Profile("a", "Jhonatan", 0, UserSettings()), Profile("b", "Pepi", 4, UserSettings())), "a", true), {}, { _, _ -> }, {})
-            }
-        }
-        rule.waitForIdle()
-        shot("11-perfiles")
-    }
-
     @Test fun vincular() {
         rule.setContent {
             CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12)) {
                 Backdrop(Art(null, Color(0xFF0A2BD6)))
-                LinkPhoneScreen {}
+                LinkPhoneScreen(first = true) {}
             }
         }
         rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Usar sin celular")) and isFocused(), useUnmergedTree = true).assertExists()
         shot("10-vincular")
     }
 

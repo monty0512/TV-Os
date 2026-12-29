@@ -37,7 +37,7 @@ import com.jhonatan.tvos.ui.components.Margin
 import com.jhonatan.tvos.ui.components.TileName
 import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.deck.SidePadding
-import com.jhonatan.tvos.ui.home.FAVORITES
+import com.jhonatan.tvos.data.FAVORITES
 import com.jhonatan.tvos.ui.home.FavoritesRow
 import com.jhonatan.tvos.ui.home.columns
 import com.jhonatan.tvos.ui.theme.TvText

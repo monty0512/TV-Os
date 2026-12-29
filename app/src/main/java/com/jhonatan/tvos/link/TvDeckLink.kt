@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.SystemClock
 import android.util.Log
-import com.jhonatan.tvos.system.WallpaperServer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -20,6 +23,7 @@ object TvDeckLink {
 
     private const val TAG = "TvOs"
     private const val SERVICE = "_tvdeck._tcp"
+    private const val NEAR_MS = 12_000L
     private const val KEY_PHONES = "phones"
     private val PORTS = listOf(8791, 8792, 8793)
 
@@ -61,10 +65,24 @@ object TvDeckLink {
         refresh(it)
     }
 
-    fun forgetAll(context: Context) = run(context) { p ->
-        p.access.phones.forEach { p.access.forget(it.id) }
+    fun forget(context: Context, phoneId: String) = run(context) { p ->
+        p.access.forget(phoneId)
         refresh(p)
     }
+
+    /** Última petición de cada móvil (reloj desde el arranque). */
+    private val seen = ConcurrentHashMap<String, Long>()
+
+    /** true si el móvil tiene la app abierta: pregunta el estado cada pocos segundos. */
+    fun isNear(phoneId: String) = seen[phoneId]?.let { SystemClock.elapsedRealtime() - it < NEAR_MS } ?: false
+
+    private fun localAddress(): String? = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList() }
+            .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+            ?.hostAddress
+    }.getOrNull()
 
     private fun run(context: Context, what: (Parts) -> Unit) {
         val app = context.applicationContext
@@ -86,8 +104,10 @@ object TvDeckLink {
                 run(context) { refresh(it) }
             },
             onForgotten = { run(context) { refresh(it) } },
+            onSeen = { seen[it.id] = SystemClock.elapsedRealtime() },
+            onUsed = { run(context) { refresh(it) } },
         )
-        return Parts(context, identity, access, LinkServer(identity, PORTS, { Log.w(TAG, "enlace: $it") }, api::handle), host)
+        return Parts(context, identity, access, LinkServer(identity, PORTS, { Log.w(TAG, "enlace: $it") }, api::maxBody, api::handle), host)
     }
 
     private fun refresh(p: Parts) {
@@ -102,7 +122,7 @@ object TvDeckLink {
     }
 
     private fun offer(p: Parts) {
-        val ip = WallpaperServer.localAddress()
+        val ip = localAddress()
         val port = p.server.port
         _offer.value = if (ip == null || port == null) null else {
             val code = p.access.openCode()
