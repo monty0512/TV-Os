@@ -2,16 +2,13 @@ package com.jhonatan.tvos.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -20,12 +17,14 @@ data class TvApp(
     val packageName: String,
     val label: String,
     /**
-     * Banner 16:9 listo para pintar (el de la app, o su icono sobre su color).
+     * Icono real como cuadrado lleno; la esquina la redondea quien lo pinta.
      * null mientras TV-Os está en segundo plano: se libera para dejar memoria a la app abierta.
      */
-    val banner: ImageBitmap?,
-    /** Color dominante del banner o icono: fondo del Top Shelf cuando la app no publica contenido. */
+    val icon: ImageBitmap?,
+    /** Color dominante del icono: fondo de la tarjeta grande cuando no hay imagen. */
     val color: Color,
+    /** La app se declara de vídeo. */
+    val video: Boolean = false,
 )
 
 class AppRepository(private val context: Context) {
@@ -52,39 +51,21 @@ class AppRepository(private val context: Context) {
 
     private fun build(ri: ResolveInfo): TvApp {
         val info = ri.activityInfo
-        val bannerDrawable = info.loadBanner(pm) ?: info.applicationInfo.loadBanner(pm)
         val icon = info.loadIcon(pm)
-        val color = dominantColor(bannerDrawable ?: icon)
-        val bitmap = if (bannerDrawable != null) {
-            bannerDrawable.toBitmap(BANNER_W, BANNER_H, BANNER_CONFIG)
-        } else {
-            iconBanner(icon, color)
-        }
+        val square = AppIcons.square(icon, ICON_PX)
         return TvApp(
             packageName = info.packageName,
             label = ri.loadLabel(pm).toString(),
-            banner = bitmap.asImageBitmap(),
-            color = color,
+            // 16 bits por píxel: la mitad de memoria; los iconos ya son opacos.
+            icon = (square.copy(Bitmap.Config.RGB_565, false) ?: square).asImageBitmap(),
+            color = dominantColor(square),
+            video = info.applicationInfo.category == ApplicationInfo.CATEGORY_VIDEO,
         )
     }
 
-    /** Banner sintético para apps sin banner: icono centrado sobre su color dominante. */
-    private fun iconBanner(icon: Drawable, color: Color): Bitmap {
-        val bitmap = Bitmap.createBitmap(BANNER_W, BANNER_H, BANNER_CONFIG)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(darken(color, 0.55f).toArgb())
-        val d = icon.constantState?.newDrawable()?.mutate() ?: icon
-        val size = BANNER_H * 2 / 3
-        val left = (BANNER_W - size) / 2
-        val top = (BANNER_H - size) / 2
-        d.setBounds(left, top, left + size, top + size)
-        d.draw(canvas)
-        return bitmap
-    }
-
     /** Media de los píxeles ponderada por saturación y brillo, para evitar fondos grises. */
-    private fun dominantColor(drawable: Drawable): Color {
-        val small = drawable.toBitmap(24, 24)
+    private fun dominantColor(icon: Bitmap): Color {
+        val small = Bitmap.createScaledBitmap(icon, 24, 24, true)
         var r = 0.0
         var g = 0.0
         var b = 0.0
@@ -104,12 +85,9 @@ class AppRepository(private val context: Context) {
         return Color((r / total).toInt(), (g / total).toInt(), (b / total).toInt())
     }
 
-    companion object {
-        const val BANNER_W = 320
-        const val BANNER_H = 180
-
-        /** 16 bits por píxel: la mitad de memoria que ARGB_8888; los banners son opacos. */
-        val BANNER_CONFIG = Bitmap.Config.RGB_565
+    private companion object {
+        /** 84 dp a 1080p, el tamaño más grande de Apariencia. */
+        const val ICON_PX = 168
     }
 }
 

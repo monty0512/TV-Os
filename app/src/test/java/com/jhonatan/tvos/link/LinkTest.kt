@@ -41,6 +41,8 @@ class LinkTest {
         override fun setVolume(level: Int) = true.also { calls += "vol $level" }
         override fun setMuted(muted: Boolean) = true
         override fun setSleep(minutes: Int) = true.also { calls += "sleep $minutes" }
+        override fun scenes() = JSONObject().put("activa", "tarde")
+        override fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?) = (id == "tarde").also { calls += "escena $id $brightness $warmth $volume" }
         override fun useProfile(id: String) = id == "p1"
         override fun powerOff() = false
     }
@@ -93,6 +95,9 @@ class LinkTest {
         assertEquals(409, call("POST", "/v1/abrir", key, """{"paquete":"com.otra"}""").first)
         assertEquals(200, call("POST", "/v1/volumen", key, """{"nivel":12}""").first)
         assertTrue("vol 12" in tv.calls)
+        assertEquals(200, call("POST", "/v1/escena", key, """{"id":"tarde","brillo":70}""").first)
+        assertTrue("escena tarde 70 null null" in tv.calls)
+        assertEquals(400, call("POST", "/v1/escena", key, """{"id":"tarde","brillo":170}""").first)
         assertArrayEquals(byteArrayOf(1, 2, 3), call("GET", "/v1/icono?paquete=com.uno", key).second)
         assertEquals(404, call("GET", "/v1/icono?paquete=com.dos", key).first)
         assertFalse("la clave no se guarda", saved!!.contains(key.substringAfter('.')))
@@ -101,11 +106,11 @@ class LinkTest {
     @Test fun sinClaveNoEntra() {
         assertEquals(200, call("GET", "/v1/hola").first)
         val key = link()
-        listOf("estado", "apps", "icono?paquete=com.uno", "viendo", "imagen?id=1", "entradas", "perfiles").forEach {
+        listOf("estado", "apps", "icono?paquete=com.uno", "viendo", "imagen?id=1", "entradas", "perfiles", "escenas").forEach {
             assertEquals(it, 401, call("GET", "/v1/$it").first)
             assertEquals(it, 401, call("GET", "/v1/$it", key + "x").first)
         }
-        listOf("abrir", "volumen", "temporizador", "perfil", "apagar", "olvidar").forEach { assertEquals(it, 401, call("POST", "/v1/$it", body = "{}").first) }
+        listOf("abrir", "volumen", "temporizador", "perfil", "escena", "apagar", "olvidar").forEach { assertEquals(it, 401, call("POST", "/v1/$it", body = "{}").first) }
         assertTrue(tv.calls.isEmpty())
     }
 

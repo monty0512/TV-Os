@@ -1,21 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">TV-Os</string>
-    <string name="shelf_no_channel">No preview channel yet</string>
-    <string name="shelf_hint">OK to open · Hold OK to reorder · ▼ for all apps</string>
-    <string name="all_apps">ALL APPS</string>
-    <string name="drawer_hint">▲ on the first row returns to the Top Shelf</string>
     <string name="loading_apps">Loading apps…</string>
-    <string name="personalize">Personalize</string>
     <string name="edit_title">Edit home row</string>
-    <string name="edit_hint">Select an app with OK, move it with the arrows and press OK again to drop it. The first row are your favorites. Back saves.</string>
+    <string name="edit_hint">Select an app with OK, move it with the arrows and press OK again to drop it. The first eight are your favorites. Back saves.</string>
     <string name="edit_moving">Moving: %1$s</string>
     <string name="edit_selected">Selected: %1$s</string>
     <string name="hide">Hide</string>
     <string name="done">Done</string>
     <string name="hidden_title">Hidden apps · press to show again</string>
     <string name="none_hidden">No hidden apps</string>
-    <string name="appearance">Appearance</string>
     <string name="theme">Theme</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
@@ -53,10 +47,10 @@
     <string name="onb_profiles_title">Who uses this TV?</string>
     <string name="onb_profiles_hint">Add a profile for each person. Each one keeps their own apps, colors and size.</string>
     <string name="onb_apps_title">Choose your favorite apps</string>
-    <string name="onb_apps_hint">They will be the first row, under the Top Shelf. You can change them later.</string>
+    <string name="onb_apps_hint">The first eight will show on Home. You can change them later.</string>
     <string name="onb_apps_selected">%1$d selected</string>
     <string name="onb_theme_title">Choose how your TV will look</string>
-    <string name="onb_theme_hint">You can change it anytime in Personalize › Appearance.</string>
+    <string name="onb_theme_hint">You can change it anytime in Settings.</string>
     <string name="next">Next</string>
     <string name="start">Start</string>
     <string name="cc_switch_profile">Switch</string>
@@ -76,7 +70,7 @@
     <string name="cc_power_off">Turn off TV</string>
     <string name="cc_power_unavailable">Turning off is not enabled: run install again from the PC (it enables the TV-Os accessibility service).</string>
     <string name="cc_hint">Hold ≡, SET or Back to close</string>
-    <string name="a11y_description">TV-Os uses this service only to turn off the screen (timer and Turn off button) and to open the Control Center (hold ≡ or press SET) from any app. It also keeps the link with the phones you pair with TV Deck active. It does not read screen content.</string>
+    <string name="a11y_description">TV-Os uses this service only to turn off the screen (timer and Turn off button), to change the picture brightness and tone with scenes, and to open the Control Center (hold ≡ or press SET) from any app. It also keeps the link with the phones you pair with TV Deck active. It does not read screen content.</string>
     <string name="cc_free_of">%1$d of %2$d MB free</string>
     <string name="cc_free_of_freed">%1$d of %2$d MB free · +%3$d MB</string>
     <string name="cc_settings">TV settings</string>
@@ -93,7 +87,6 @@
     <string name="wx_rain">Rain</string>
     <string name="wx_snow">Snow</string>
     <string name="wx_storm">Storm</string>
-    <string name="shelf_carousel_hint">◀ ▶ more · OK to open</string>
     <string name="wp_open">Background from phone</string>
     <string name="wp_profile">Profile background · %1$s</string>
     <string name="wp_title">Send a photo from your phone</string>
@@ -132,4 +125,44 @@
     <string name="link_waiting">Waiting for the phone…</string>
     <string name="link_preparing">Preparing the code… If it takes long, check the Wi-Fi</string>
     <string name="link_done">%1$s is linked</string>
+    <string name="section_control">Control</string>
+    <string name="section_home">Home</string>
+    <string name="section_apps">Apps</string>
+    <string name="section_scenes">Scenes</string>
+    <string name="section_settings">Settings</string>
+    <string name="scene_day">Day</string>
+    <string name="scene_afternoon">Evening</string>
+    <string name="scene_night">Night</string>
+    <string name="phone_linked">Phone linked</string>
+    <string name="apps_search">Search for an app</string>
+    <string name="apps_none">No app is called “%1$s”</string>
+    <string name="filter_all">All</string>
+    <string name="group_favorites">Favorites</string>
+    <string name="group_video">Movies</string>
+    <string name="group_inputs">Inputs</string>
+    <string name="hero_watching">YOU WERE WATCHING</string>
+    <string name="hero_suggested">TO WATCH</string>
+    <string name="hero_empty">When you leave something half way in an app, it will show up here.</string>
+    <string name="hero_hint_continue">OK to continue</string>
+    <string name="hero_hint_open">OK to open</string>
+    <string name="hero_hint_more">OK to open · ◀ next</string>
+    <string name="hero_seen">Seen</string>
+    <string name="hero_left">Left</string>
+    <string name="hero_of">%1$d of %2$d</string>
+    <string name="hero_pending">Pending</string>
+    <string name="hero_ideas">Ideas</string>
+    <string name="volume_value">Volume %1$d</string>
+    <string name="scene_settings">%1$s settings</string>
+    <string name="scene_brightness">Brightness</string>
+    <string name="scene_brightness_note">TV picture</string>
+    <string name="scene_warmth">Warmth</string>
+    <string name="scene_warmth_note">picture tone</string>
+    <string name="scene_volume_note">TV</string>
+    <string name="scene_on">On</string>
+    <string name="scene_remove">OK to turn it off</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="sleep">Sleep</string>
+    <string name="power_off">Turn off</string>
+    <string name="service_missing">The TV-Os accessibility service is off: without it the picture cannot change and the TV cannot turn off.</string>
 </resources>

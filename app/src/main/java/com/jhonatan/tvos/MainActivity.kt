@@ -31,11 +31,21 @@ class MainActivity : ComponentActivity() {
     /** Se incrementa al pulsar ≡ con TV-Os ya en pantalla: abre o cierra el Centro de control. */
     private var controlCenterToggles by mutableIntStateOf(0)
 
+    /** Sección que pidió el móvil; el número distingue dos peticiones iguales. */
+    private var sectionRequest by mutableStateOf<Pair<Int, String>?>(null)
+
+    private fun section(intent: Intent?): Boolean {
+        val name = intent?.takeIf { it.action == ACTION_SECTION }?.getStringExtra(EXTRA_SECTION) ?: return false
+        sectionRequest = (sectionRequest?.first ?: 0) + 1 to name
+        return true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.action.isControlCenter()) controlCenterEvents++
+        section(intent)
         TvDeckLink.start(this)
-        setContent { TvOsRoot(homeEvents, controlCenterEvents, controlCenterToggles, foreground, trimEvents) }
+        setContent { TvOsRoot(homeEvents, controlCenterEvents, controlCenterToggles, foreground, trimEvents, sectionRequest) }
     }
 
     override fun onStart() {
@@ -61,6 +71,7 @@ class MainActivity : ComponentActivity() {
         when {
             intent.action.isControlCenter() && intent.getBooleanExtra(EXTRA_TOGGLE, false) -> controlCenterToggles++
             intent.action.isControlCenter() -> controlCenterEvents++
+            section(intent) -> Unit
             else -> homeEvents++
         }
     }
@@ -70,6 +81,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Lo envía el servicio de accesibilidad al pulsar ≡ en cualquier app. */
         const val ACTION_CONTROL_CENTER = "com.jhonatan.tvos.CONTROL_CENTER"
+        /** Lo envía el enlace con el móvil para abrir una sección. */
+        const val ACTION_SECTION = "com.jhonatan.tvos.SECTION"
+        const val EXTRA_SECTION = "section"
         const val EXTRA_TOGGLE = "toggle"
 
         /** true mientras TV-Os está en pantalla (lo consulta el servicio de accesibilidad). */

@@ -34,7 +34,7 @@ import com.jhonatan.tvos.data.PhotoKind
 import com.jhonatan.tvos.system.Qr
 import com.jhonatan.tvos.system.WallpaperServer
 import com.jhonatan.tvos.ui.components.TvButton
-import com.jhonatan.tvos.ui.home.SidePadding
+import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 import kotlinx.coroutines.Dispatchers

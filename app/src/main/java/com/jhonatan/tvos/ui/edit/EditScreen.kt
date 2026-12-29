@@ -3,6 +3,7 @@ package com.jhonatan.tvos.ui.edit
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,7 +38,7 @@ import com.jhonatan.tvos.data.Density
 import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.TvButton
-import com.jhonatan.tvos.ui.home.SidePadding
+import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.home.tileSize
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
@@ -60,7 +60,7 @@ fun EditScreen(
     onDone: () -> Unit,
 ) {
     val t = LocalTv.current
-    val size = tileSize(density, LocalConfiguration.current.screenWidthDp.dp)
+    val size = tileSize(density)
     val firstPkg = initialSelected ?: visible.firstOrNull()?.packageName
     var selected by remember { mutableStateOf(firstPkg) }
     var grabbed by remember { mutableStateOf(initialSelected != null) }
@@ -129,16 +129,13 @@ fun EditScreen(
             state = gridState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = SidePadding, end = SidePadding, top = 14.dp, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(size.gap),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
         ) {
             items(visible, key = { it.packageName }) { app ->
                 val isSelected = app.packageName == selected
-                AppTile(
+                Box(contentAlignment = Alignment.TopCenter) { AppTile(
                     app = app,
-                    width = size.width,
-                    height = size.height,
-                    alwaysShowLabel = true,
+                    size = size.icon,
                     grabbed = isSelected && grabbed,
                     onFocused = { if (!grabbed) selected = app.packageName },
                     onClick = {
@@ -166,7 +163,7 @@ fun EditScreen(
                         }
                     },
                     modifier = if (app.packageName == firstPkg) Modifier.focusRequester(initialFocus) else Modifier,
-                )
+                ) }
             }
 
             item(key = "hidden", span = { GridItemSpan(maxLineSpan) }) {

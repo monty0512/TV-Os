@@ -133,7 +133,7 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Tema | Decisión |
 |---|---|
 | Transporte | HTTPS propio en el puerto 8791 (8792 y 8793 de respaldo), anunciado como `_tvdeck._tcp`. Certificado creado en la TV; el móvil guarda su huella al vincular |
-| Vincular | Apariencia › Vincular celular: QR (incluye la huella) o código de 6 cifras, válido 5 minutos, un solo uso y anulado a los 5 fallos |
+| Vincular | Ajustes › Vincular celular (o el estado de arriba a la derecha): QR (incluye la huella) o código de 6 cifras, válido 5 minutos, un solo uso y anulado a los 5 fallos |
 | Límite del código escrito | Sin QR, el móvil confía en la huella que ve la primera vez: alguien dentro de la misma Wi-Fi podría suplantar la TV justo en ese momento. Con QR no |
 | Claves | Una por móvil; la TV solo guarda su SHA-256. Máximo 12 móviles |
 | Cuándo escucha | Solo con algún móvil vinculado o con la pantalla de vincular abierta |
@@ -141,3 +141,20 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Qué no puede dar | Título, minuto ni pausa en vivo: exigen acceso a notificaciones, bloqueado en Android 10 con poca RAM. Solo si suena algo |
 | Continuar viendo | Es de toda la TV, no de cada persona |
 | Pruebas | `./gradlew :app:testMitvDebugUnitTest`: el servidor HTTPS real con una TV simulada. Sin probar aún en una TV |
+
+## Diseño de Phone Deck (v1.1.0)
+Sustituye al estilo Apple TV de la v1.0. Bocetos aprobados por el usuario.
+
+| Tema | Decisión |
+|---|---|
+| Disposición | Barra superior, tarjetas y secciones abajo con la activa al centro (Control, Inicio, Apps, Escenas, Ajustes). Al bajar desde el contenido el foco llega siempre a la sección activa |
+| Inicio | Tarjeta grande con lo que quedó a medias (o sugerencias de las favoritas), hora, clima con el paisaje de Phone Deck y grupo con pestañas. ◀ en la tarjeta pasa a la siguiente pendiente |
+| Favoritas | Las ocho primeras del orden del perfil |
+| Películas | Apps que se declaran de vídeo o que publican programas en la TV |
+| Iconos | El real de cada app, cuadrado con radio del 23 %, 168 px en RGB_565 (antes, banners de 320 × 180) |
+| Escenas | Propias de cada perfil y manuales. Brillo y calidez son una capa `TYPE_ACCESSIBILITY_OVERLAY`: solo oscurece y tiñe, no sube el brillo real. El brillo no baja de 20 |
+| Volumen de la escena | No se toca hasta que se ajusta una vez |
+| Luces | No están en la TV: no tiene conexión con Home Assistant. Se manejan desde el móvil |
+| Kira | Sin sección en la TV hasta que funcione en ella |
+| Pruebas | `DeckTest` maneja las pantallas con las flechas y deja capturas en `app/build/capturas`; `AppTest` arranca la app entera (Android 10 y 14 simulados). Si Maven Central falla: `-Probolectric.repo=<espejo>` |
+| Sin verificar en la TV real | Rendimiento de la capa de color sobre vídeo, memoria, entradas HDMI y enlace con el móvil |

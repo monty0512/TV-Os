@@ -20,6 +20,7 @@ data class ShelfItem(
     val intentUri: String?,
     /** 0..1 si se conoce cuánto se ha visto. */
     val progress: Float?,
+    val minutesLeft: Int? = null,
 )
 
 /**
@@ -92,6 +93,7 @@ class TvContentRepository(private val context: Context) {
             imageUri = string("poster_art_uri") ?: string("thumbnail_uri"),
             intentUri = string("intent_uri"),
             progress = if (position != null && duration != null && duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else null,
+            minutesLeft = if (position != null && duration != null && duration > position) ((duration - position + 59_999) / 60_000).toInt() else null,
         )
     }
 

@@ -9,7 +9,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.roundToInt
 
-data class WeatherNow(val tempC: Int, val code: Int, val city: String)
+data class WeatherNow(
+    val tempC: Int,
+    val code: Int,
+    val city: String,
+    val min: Int? = null,
+    val max: Int? = null,
+    /** Minutos del día en la ciudad; sirven para pintar el cielo de esa hora. */
+    val sunrise: Int = 6 * 60,
+    val sunset: Int = 18 * 60,
+    val utcOffsetSeconds: Int? = null,
+)
 
 /** Resultado de buscar una ciudad (geocodificación de Open-Meteo). */
 data class City(val name: String, val label: String, val lat: Double, val lon: Double)
@@ -29,14 +39,34 @@ object Weather {
         runCatching {
             val (lat, lon, city) = location(context) ?: return@runCatching null
             val json = JSONObject(
-                get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code"),
-            ).getJSONObject("current")
-            WeatherNow(json.getDouble("temperature_2m").roundToInt(), json.getInt("weather_code"), city)
+                get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code" +
+                    "&daily=temperature_2m_min,temperature_2m_max,sunrise,sunset&forecast_days=1&timezone=auto"),
+            )
+            parse(json, city)
         }.onFailure {
             val internet = context.checkSelfPermission(android.Manifest.permission.INTERNET) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             Log.w("TvOs", "clima: ${it.javaClass.simpleName} ${it.message} · permiso INTERNET=$internet")
         }.getOrNull()
+    }
+
+    fun parse(json: JSONObject, city: String): WeatherNow {
+        val now = json.getJSONObject("current")
+        val day = json.optJSONObject("daily")
+        fun degrees(key: String) = day?.optJSONArray(key)?.optDouble(0)?.takeIf { !it.isNaN() }?.roundToInt()
+        // "2026-12-29T06:05"
+        fun minute(key: String, other: Int) = day?.optJSONArray(key)?.optString(0)?.substringAfter('T', "")?.split(':')
+            ?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size >= 2 }?.let { it[0] * 60 + it[1] } ?: other
+        return WeatherNow(
+            tempC = now.getDouble("temperature_2m").roundToInt(),
+            code = now.getInt("weather_code"),
+            city = city,
+            min = degrees("temperature_2m_min"),
+            max = degrees("temperature_2m_max"),
+            sunrise = minute("sunrise", 6 * 60),
+            sunset = minute("sunset", 18 * 60),
+            utcOffsetSeconds = if (json.has("utc_offset_seconds")) json.getInt("utc_offset_seconds") else null,
+        )
     }
 
     /** Ciudad elegida a mano, o null si es automática. */

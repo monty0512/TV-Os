@@ -6,7 +6,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +15,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,7 +80,25 @@ fun Modifier.remoteClickable(
         }
 }
 
-/** Botón de texto: se invierte al recibir el foco, como en tvOS. */
+/** Marca de selección de Phone Deck: borde del color de acento, separado del elemento. Se dibuja por fuera sin mover nada. */
+fun Modifier.focusRing(focused: Boolean, radius: Dp): Modifier = composed {
+    val t = LocalTv.current
+    if (!focused) return@composed this
+    drawWithContent {
+        drawContent()
+        val stroke = t.borderWidth.toPx()
+        val out = 3.dp.toPx() + stroke / 2
+        drawRoundRect(
+            color = t.focusBorder,
+            topLeft = Offset(-out, -out),
+            size = Size(size.width + out * 2, size.height + out * 2),
+            cornerRadius = CornerRadius(radius.toPx() + out),
+            style = Stroke(stroke),
+        )
+    }
+}
+
+/** Botón de texto. */
 @Composable
 fun TvButton(
     text: String,
@@ -87,19 +110,19 @@ fun TvButton(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     val bg = when {
-        focused -> t.tileFocused
         selected -> t.accent
+        focused -> t.tileFocused
         else -> t.tile
     }
     val fg = when {
+        selected -> t.onAccent
         focused -> t.tileFocusedFg
-        selected -> androidx.compose.ui.graphics.Color.White
         else -> t.fg
     }
     Box(
         modifier = modifier
+            .focusRing(focused, 12.dp)
             .background(bg, shape)
-            .then(if (focused) Modifier.border(t.borderWidth, t.focusBorder, shape) else Modifier)
             .remoteClickable(onClick = onClick, onFocus = { focused = it })
             .padding(horizontal = 22.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,

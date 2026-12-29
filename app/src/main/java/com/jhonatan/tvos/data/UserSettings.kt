@@ -7,6 +7,39 @@ enum class ThemeMode { DARK, LIGHT, AUTO }
 
 enum class Density { LARGE, MEDIUM, COMPACT }
 
+enum class SceneId { DAY, AFTERNOON, NIGHT }
+
+/** Escena de imagen y sonido. El brillo y la calidez son un filtro sobre la imagen: no suben el brillo de la TV. */
+data class Scene(
+    /** 20..100; 100 = la imagen tal cual. */
+    val brightness: Int,
+    /** 0..100, de neutro a cálido. */
+    val warmth: Int,
+    /** 0..100, o -1 si la escena no toca el volumen (hasta que se ajuste). */
+    val volume: Int = -1,
+) {
+    /** Color ARGB del filtro; 0 = sin filtro. */
+    fun filter(): Int {
+        val dim = (100 - brightness.coerceIn(MIN_BRIGHTNESS, 100)) / 100f * 0.85f
+        val warm = warmth.coerceIn(0, 100) / 100f * 0.35f * (1 - dim)
+        val alpha = dim + warm
+        if (alpha <= 0f) return 0
+        fun part(value: Int) = (value * warm / alpha).toInt()
+        return ((alpha * 255).toInt() shl 24) or (part(255) shl 16) or (part(120) shl 8)
+    }
+
+    companion object {
+        /** Por debajo no se vería cómo volver atrás. */
+        const val MIN_BRIGHTNESS = 20
+    }
+}
+
+val DefaultScenes = mapOf(
+    SceneId.DAY to Scene(brightness = 100, warmth = 0),
+    SceneId.AFTERNOON to Scene(brightness = 80, warmth = 25),
+    SceneId.NIGHT to Scene(brightness = 50, warmth = 55),
+)
+
 /** Ajustes de un perfil: cada persona ve TV-Os a su manera. */
 data class UserSettings(
     val theme: ThemeMode = ThemeMode.DARK,
@@ -17,7 +50,12 @@ data class UserSettings(
     /** Orden de las apps (nombres de paquete); la primera fila son las favoritas. Las que no estén aquí van al final. */
     val order: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
+    val scenes: Map<SceneId, Scene> = DefaultScenes,
+    /** null = ninguna escena puesta. */
+    val activeScene: SceneId? = null,
 ) {
+    fun scene(id: SceneId): Scene = scenes[id] ?: DefaultScenes.getValue(id)
+
     fun toJson(): JSONObject = JSONObject()
         .put("theme", theme.name)
         .put("accent", accent)
@@ -26,6 +64,13 @@ data class UserSettings(
         .put("highContrast", highContrast)
         .put("order", JSONArray(order))
         .put("hidden", JSONArray(hidden.toList()))
+        .put("activeScene", activeScene?.name ?: "")
+        .put(
+            "scenes",
+            JSONObject().also { all ->
+                scenes.forEach { (id, s) -> all.put(id.name, JSONObject().put("brightness", s.brightness).put("warmth", s.warmth).put("volume", s.volume)) }
+            },
+        )
 
     companion object {
         fun fromJson(o: JSONObject?): UserSettings {
@@ -38,6 +83,15 @@ data class UserSettings(
                 highContrast = o.optBoolean("highContrast", false),
                 order = o.optJSONArray("order").toStringList(),
                 hidden = o.optJSONArray("hidden").toStringList().toSet(),
+                activeScene = SceneId.entries.firstOrNull { it.name == o.optString("activeScene") },
+                scenes = DefaultScenes.mapValues { (id, base) ->
+                    val s = o.optJSONObject("scenes")?.optJSONObject(id.name)
+                    if (s == null) base else Scene(
+                        s.optInt("brightness", base.brightness).coerceIn(Scene.MIN_BRIGHTNESS, 100),
+                        s.optInt("warmth", base.warmth).coerceIn(0, 100),
+                        s.optInt("volume", -1).coerceIn(-1, 100),
+                    )
+                },
             )
         }
     }

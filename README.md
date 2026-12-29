@@ -12,6 +12,8 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
+**v1.1.0 (sin probar aún en una TV):** diseño de Phone Deck (Inicio, Apps, Escenas y Ajustes con las secciones abajo), iconos cuadrados, escenas Día/Tarde/Noche y enlace con la app TV Deck del móvil.
+
 **v1.0.0:** Inicio con carrusel por app y cajón de apps, ordenar/ocultar, apariencia, perfiles con fondo y foto desde el móvil, bienvenida, Centro de control (mantener ≡ o SET), clima con ciudad automática o manual, y kit ADB de instalación y limpieza reversible.
 
 ## Compilar (Android Studio)
@@ -35,7 +37,7 @@ app/src/main/java/com/jhonatan/tvos/
 ├── perf/                    # Modo adaptativo (low-RAM → efectos reducidos)
 └── ui/
     ├── TvOsRoot.kt          # Navegación entre pantallas
-    ├── home/                # Top Shelf + fila de apps
+    ├── home/                # Tarjeta grande, hora, clima y grupo de apps
     ├── edit/                # Ordenar y ocultar apps
     ├── settings/            # Apariencia y accesibilidad
     ├── components/          # Tiles y botones para el mando

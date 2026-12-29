@@ -14,11 +14,15 @@ import com.jhonatan.tvos.data.AppIcons
 import com.jhonatan.tvos.data.AppRepository
 import com.jhonatan.tvos.data.Images
 import com.jhonatan.tvos.data.ProfileStore
+import com.jhonatan.tvos.data.Scene
+import com.jhonatan.tvos.data.SceneId
 import com.jhonatan.tvos.data.ShelfItem
+import com.jhonatan.tvos.data.UserSettings
 import com.jhonatan.tvos.data.TvContentRepository
 import com.jhonatan.tvos.system.Inputs
 import com.jhonatan.tvos.system.Power
 import com.jhonatan.tvos.system.SleepTimer
+import com.jhonatan.tvos.system.Volume
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -129,6 +133,7 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
     override fun openScreen(name: String): Boolean = when (name) {
         "inicio" -> start(Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
         "centro" -> start(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CONTROL_CENTER))
+        "apps", "escenas" -> start(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_SECTION).putExtra(MainActivity.EXTRA_SECTION, name))
         else -> false
     }
 
@@ -146,6 +151,30 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
         return true
     }
 
+    override fun scenes(): JSONObject {
+        val s = profilesNow().active?.settings ?: UserSettings()
+        val list = SCENES.map { (id, scene) ->
+            val v = s.scene(scene)
+            JSONObject().put("id", id).put("brillo", v.brightness).put("calidez", v.warmth).put("volumen", if (v.volume < 0) JSONObject.NULL else v.volume)
+        }
+        return JSONObject().put("activa", SCENES.entries.firstOrNull { it.value == s.activeScene }?.key ?: JSONObject.NULL).put("escenas", JSONArray(list))
+    }
+
+    override fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?): Boolean {
+        val scene = SCENES[id]
+        if (scene == null && id.isNotEmpty()) return false
+        // El filtro de imagen lo pinta el servicio de accesibilidad; sin él la escena no tendría efecto.
+        if (scene != null && !Power.isAvailable(context)) return false
+        val settings = profilesNow().active?.settings ?: return false
+        val changed = scene?.let {
+            val old = settings.scene(it)
+            Scene((brightness ?: old.brightness).coerceIn(Scene.MIN_BRIGHTNESS, 100), warmth ?: old.warmth, volume ?: old.volume)
+        }
+        runBlocking { store.updateActive { s -> s.copy(activeScene = scene, scenes = if (scene != null && changed != null) s.scenes + (scene to changed) else s.scenes) } }
+        if (changed != null && changed.volume >= 0) Volume.setPercent(context, changed.volume)
+        return true
+    }
+
     override fun useProfile(id: String): Boolean {
         if (profilesNow().profiles.none { it.id == id }) return false
         runBlocking { store.setActive(id) }
@@ -155,6 +184,7 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
     override fun powerOff() = Power.turnOff(context)
 
     private companion object {
+        val SCENES = linkedMapOf("dia" to SceneId.DAY, "tarde" to SceneId.AFTERNOON, "noche" to SceneId.NIGHT)
         const val MUSIC = AudioManager.STREAM_MUSIC
         const val ICON_PX = 192
         const val MAX_WATCHING = 20

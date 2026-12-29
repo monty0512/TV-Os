@@ -45,7 +45,7 @@ import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.ProfileAvatar
 import com.jhonatan.tvos.ui.components.TvButton
 import com.jhonatan.tvos.ui.components.displayName
-import com.jhonatan.tvos.ui.home.SidePadding
+import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.profiles.NewProfileForm
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
@@ -199,13 +199,10 @@ private fun AppsStep(apps: List<TvApp>, favorites: MutableList<String>, onNext: 
     ) {
         items(apps, key = { it.packageName }) { app ->
             val position = favorites.indexOf(app.packageName)
-            Box {
+            Box(contentAlignment = Alignment.TopCenter) {
                 AppTile(
                     app = app,
-                    width = 126.dp,
-                    height = 71.dp,
-                    alwaysShowLabel = true,
-                    grabbed = false,
+                    size = 74.dp,
                     onClick = {
                         if (position >= 0) favorites.remove(app.packageName) else favorites.add(app.packageName)
                     },
@@ -214,13 +211,12 @@ private fun AppsStep(apps: List<TvApp>, favorites: MutableList<String>, onNext: 
                 if (position >= 0) {
                     Box(
                         Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
+                            .padding(start = 66.dp)
                             .size(26.dp)
                             .background(t.accent, CircleShape)
-                            .border(2.dp, Color.White, CircleShape),
+                            .border(2.dp, t.bg, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { TvText("${position + 1}", 13.sp, weight = FontWeight.Bold, color = Color.White) }
+                    ) { TvText("${position + 1}", 13.sp, weight = FontWeight.Bold, color = t.onAccent) }
                 }
             }
         }

@@ -15,10 +15,10 @@ import com.jhonatan.tvos.data.ThemeMode
 import com.jhonatan.tvos.data.UserSettings
 
 val Accents = listOf(
-    Color(0xFF0A84FF),
-    Color(0xFFFF9F0A),
-    Color(0xFF30D158),
-    Color(0xFFBF5AF2),
+    Color(0xFF5B8CFF), // el azul de Phone Deck
+    Color(0xFFF5A524),
+    Color(0xFF3ECF8E),
+    Color(0xFFB58CFF),
 )
 
 /** Colores de avatar de los perfiles. */
@@ -37,6 +37,11 @@ data class TvColors(
     val fg: Color,
     val fgMuted: Color,
     val tile: Color,
+    /** Tarjetas y su borde. */
+    val card: Color,
+    val line: Color,
+    /** Texto sobre el color de acento. */
+    val onAccent: Color,
     val tileFocused: Color,
     val tileFocusedFg: Color,
     val accent: Color,
@@ -52,15 +57,18 @@ fun tvColors(s: UserSettings, hour: Int): TvColors {
         ThemeMode.AUTO -> hour !in 7..18
     }
     val accent = Accents.getOrElse(s.accent) { Accents[0] }
-    val fg = if (dark) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
+    val fg = if (dark) Color(0xFFE8EAF0) else Color(0xFF1A1D24)
     return TvColors(
         isDark = dark,
-        bg = if (dark) Color(0xFF0B0B0D) else Color(0xFFF2F2F7),
+        bg = if (dark) Color(0xFF0F1115) else Color(0xFFEEF0F4),
         fg = fg,
-        fgMuted = if (s.highContrast) fg else if (dark) Color(0xFFC7C7CC) else Color(0xFF48484A),
-        tile = if (dark) Color(0xFF2C2C2E) else Color(0xFFFFFFFF),
-        tileFocused = fg,
-        tileFocusedFg = if (dark) Color(0xFF0B0B0D) else Color(0xFFFFFFFF),
+        fgMuted = if (s.highContrast) fg else if (dark) Color(0xFF959BAB) else Color(0xFF5D6573),
+        tile = if (dark) Color(0xFF2B2E36) else Color(0xFFE3E7EE),
+        card = if (dark) Color(0xFF1A1D24) else Color(0xFFFFFFFF),
+        line = if (dark) Color(0xFF2A2E38) else Color(0xFFD8DDE6),
+        onAccent = Color(0xFF0B1020),
+        tileFocused = if (dark) Color(0xFF3A3F4B) else Color(0xFFD3DAE6),
+        tileFocusedFg = fg,
         accent = accent,
         focusBorder = if (s.highContrast) fg else accent,
         borderWidth = if (s.highContrast) 5.dp else 3.dp,

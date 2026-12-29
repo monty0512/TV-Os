@@ -1,6 +1,7 @@
 package com.jhonatan.tvos.link
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** Lo que la TV sabe hacer para el móvil. Las órdenes devuelven false si no se pudieron cumplir. */
@@ -21,6 +22,9 @@ interface LinkHost {
     fun setVolume(level: Int): Boolean
     fun setMuted(muted: Boolean): Boolean
     fun setSleep(minutes: Int): Boolean
+    fun scenes(): JSONObject
+    /** Pone la escena [id] (vacío = quitarla), cambiando antes los valores que lleguen. */
+    fun setScene(id: String, brightness: Int?, warmth: Int?, volume: Int?): Boolean
     fun useProfile(id: String): Boolean
     fun powerOff(): Boolean
 }
@@ -35,7 +39,7 @@ class LinkApi(
     fun handle(r: LinkRequest): LinkResponse {
         when (r.path) {
             "/v1/hola" -> return get(r) {
-                LinkResponse.json(JSONObject().put("app", "tvdeck").put("version", 1).put("id", host.tvId).put("nombre", host.tvName).put("vinculando", access.codeOpen))
+                LinkResponse.json(JSONObject().put("app", "tvdeck").put("version", VERSION).put("id", host.tvId).put("nombre", host.tvName).put("vinculando", access.codeOpen))
             }
             "/v1/vincular" -> return post(r) { link(r) }
         }
@@ -48,6 +52,8 @@ class LinkApi(
             "/v1/imagen" -> get(r) { bytes("image/jpeg", r.query["id"]?.toLongOrNull()?.let(host::picture)) }
             "/v1/entradas" -> get(r) { LinkResponse.json(JSONObject().put("entradas", host.inputs())) }
             "/v1/perfiles" -> get(r) { LinkResponse.json(JSONObject().put("perfiles", host.profiles()).put("mio", phone.profileId ?: JSONObject.NULL)) }
+            "/v1/escenas" -> get(r) { LinkResponse.json(host.scenes()) }
+            "/v1/escena" -> post(r) { scene(r.json) }
             "/v1/abrir" -> post(r) { open(r.json) }
             "/v1/volumen" -> post(r) { volume(r.json) }
             "/v1/temporizador" -> post(r) {
@@ -93,6 +99,11 @@ class LinkApi(
         return done(opened)
     }
 
+    private fun scene(o: JSONObject): LinkResponse {
+        fun percent(key: String) = if (o.has(key)) o.getInt(key).also { if (it !in 0..100) throw JSONException(key) } else null
+        return done(host.setScene(o.getString("id"), percent("brillo"), percent("calidez"), percent("volumen")))
+    }
+
     private fun volume(o: JSONObject): LinkResponse {
         if (!o.has("nivel") && !o.has("silencio")) return LinkResponse.error(400, "peticion")
         val level = !o.has("nivel") || host.setVolume(o.getInt("nivel"))
@@ -105,5 +116,10 @@ class LinkApi(
     private inline fun get(r: LinkRequest, what: () -> LinkResponse) = if (r.method == "GET") what() else LinkResponse.error(405, "metodo")
     private inline fun post(r: LinkRequest, what: () -> LinkResponse) = if (r.method == "POST") what() else LinkResponse.error(405, "metodo")
 
-    companion object { const val MAX_SLEEP = 240 }
+    companion object { 
+        const val MAX_SLEEP = 240
+
+        /** Sube cuando cambia el contrato (enlace-tv.md). */
+        const val VERSION = 2
+    }
 }

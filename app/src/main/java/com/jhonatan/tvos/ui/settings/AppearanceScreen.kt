@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
@@ -57,7 +56,6 @@ fun AppearanceScreen(
     onPhoneAvatar: () -> Unit,
     onLinkPhone: () -> Unit,
     onWeatherChanged: () -> Unit,
-    onBack: () -> Unit,
 ) {
     val t = LocalTv.current
     val first = remember { FocusRequester() }
@@ -71,13 +69,10 @@ fun AppearanceScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(t.bg)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 48.dp, vertical = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        TvText(stringResource(R.string.appearance), 30.sp, weight = FontWeight.Bold)
-
         Section(stringResource(R.string.theme)) {
             val options = listOf(
                 ThemeMode.DARK to R.string.theme_dark,
@@ -152,9 +147,10 @@ fun AppearanceScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton(text = stringResource(R.string.reorder_apps), onClick = onReorder)
             TvButton(text = stringResource(R.string.wp_open), onClick = onPhoneWallpaper)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton(text = stringResource(R.string.av_open), onClick = onPhoneAvatar)
             TvButton(text = stringResource(R.string.link_open), onClick = onLinkPhone)
-            TvButton(text = stringResource(R.string.back), onClick = onBack)
         }
 
         val context = LocalContext.current

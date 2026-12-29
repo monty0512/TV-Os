@@ -15,6 +15,10 @@ import java.io.ByteArrayOutputStream
 object AppIcons {
     fun square(context: Context, packageName: String, size: Int): Bitmap? {
         val icon = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull() ?: return null
+        return square(icon, size)
+    }
+
+    fun square(icon: Drawable, size: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         if (icon is AdaptiveIconDrawable) {

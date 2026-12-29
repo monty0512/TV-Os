@@ -14,8 +14,8 @@ android {
         applicationId = "com.jhonatan.tvos"
         minSdk = 29 // Android 10: MiTV-MOOQ0
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.0.0"
+        versionCode = 21
+        versionName = "1.1.0"
         resourceConfigurations += listOf("es", "en")
     }
 
@@ -76,6 +76,17 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests {
+            // Las pantallas se prueban en el equipo, sin televisor.
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "2g"
+                // Robolectric baja Android de aquí; se puede cambiar con -Probolectric.repo=…
+                providers.gradleProperty("robolectric.repo").orNull?.let { url -> it.systemProperty("robolectric.dependency.repo.url", url) }
+            }
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -94,4 +105,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation(platform("androidx.compose:compose-bom:2024.09.00"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

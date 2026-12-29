@@ -137,6 +137,18 @@ object Volume {
         return am.getStreamVolume(AudioManager.STREAM_MUSIC) to am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     }
 
+    /** Pone el volumen en un porcentaje del máximo. */
+    fun setPercent(context: Context, percent: Int) {
+        val max = level(context).second
+        runCatching { am(context)?.setStreamVolume(AudioManager.STREAM_MUSIC, (percent.coerceIn(0, 100) * max + 50) / 100, 0) }
+    }
+
+    fun isMuted(context: Context): Boolean = am(context)?.isStreamMute(AudioManager.STREAM_MUSIC) ?: false
+
+    fun toggleMute(context: Context) {
+        am(context)?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI)
+    }
+
     /** Sube o baja un paso y muestra el indicador de volumen del sistema (el de Xiaomi). */
     fun step(context: Context, up: Boolean) {
         am(context)?.adjustStreamVolume(

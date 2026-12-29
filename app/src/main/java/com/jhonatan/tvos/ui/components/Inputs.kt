@@ -3,7 +3,10 @@ package com.jhonatan.tvos.ui.components
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -50,7 +54,7 @@ fun Profile.displayName(fallback: String) = name.ifBlank { fallback }
 
 /** Círculo con la inicial del perfil. */
 @Composable
-fun ProfileAvatar(profile: Profile, size: Dp, fallbackName: String, modifier: Modifier = Modifier) {
+fun ProfileAvatar(profile: Profile, size: Dp, fallbackName: String, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
     val context = LocalContext.current
     val uri = Backgrounds.uri(context, PhotoKind.AVATAR, profile)
     var photo by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
@@ -58,7 +62,7 @@ fun ProfileAvatar(profile: Profile, size: Dp, fallbackName: String, modifier: Mo
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(shape)
             .background(ProfileColors.getOrElse(profile.color) { ProfileColors[0] }),
         contentAlignment = Alignment.Center,
     ) {
@@ -87,16 +91,19 @@ fun TvTextField(
     modifier: Modifier = Modifier,
     width: Dp = 320.dp,
     onDone: () -> Unit = {},
+    pill: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val t = LocalTv.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(if (pill) 20.dp else 12.dp)
+    val textSize = if (pill) 15.sp else 18.sp
     BasicTextField(
         value = value,
         onValueChange = { onValueChange(it.take(20)) },
         singleLine = true,
-        textStyle = TextStyle(color = t.fg, fontSize = 18.sp * t.textScale),
+        textStyle = TextStyle(color = t.fg, fontSize = textSize * t.textScale),
         cursorBrush = SolidColor(t.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
@@ -104,7 +111,7 @@ fun TvTextField(
             onDone()
         }),
         modifier = modifier
-            .width(width)
+            .then(if (pill) Modifier.height(40.dp).focusRing(focused, 20.dp) else Modifier.width(width))
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 val n = event.nativeKeyEvent
@@ -118,12 +125,16 @@ fun TvTextField(
                 }
             }
             .background(t.tile, shape)
-            .border(if (focused) t.borderWidth else 1.dp, if (focused) t.focusBorder else t.fgMuted.copy(alpha = 0.4f), shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .then(if (pill) Modifier.padding(horizontal = 18.dp) else Modifier
+                .border(if (focused) t.borderWidth else 1.dp, if (focused) t.focusBorder else t.fgMuted.copy(alpha = 0.4f), shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp)),
         decorationBox = { inner ->
-            Box {
-                if (value.isEmpty()) TvText(placeholder, 18.sp, color = t.fgMuted)
-                inner()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                leading?.invoke()
+                Box {
+                    if (value.isEmpty()) TvText(placeholder, textSize, color = t.fgMuted)
+                    inner()
+                }
             }
         },
     )

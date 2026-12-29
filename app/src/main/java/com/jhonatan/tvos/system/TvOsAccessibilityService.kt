@@ -8,7 +8,17 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.jhonatan.tvos.BuildConfig
+import android.graphics.PixelFormat
+import android.view.View
+import android.view.WindowManager
 import com.jhonatan.tvos.MainActivity
+import com.jhonatan.tvos.data.ProfileStore
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import com.jhonatan.tvos.link.TvDeckLink
 
 /**
@@ -24,12 +34,55 @@ class TvOsAccessibilityService : AccessibilityService() {
         instance = this
         Log.i(TAG, "accesibilidad conectada")
         TvDeckLink.start(this)
+        // El filtro de imagen sigue a la escena del perfil activo, se cambie desde la TV o desde el móvil.
+        filterJob?.cancel()
+        filterJob = scope.launch {
+            ProfileStore(applicationContext).state
+                .map { s -> s.active?.settings?.let { set -> set.activeScene?.let { set.scene(it).filter() } } ?: 0 }
+                .distinctUntilChanged()
+                .collect(::showFilter)
+        }
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(homeLongPress)
         if (instance === this) instance = null
+        scope.cancel()
+        showFilter(0)
         super.onDestroy()
+    }
+
+    private val scope = MainScope()
+    private var filterJob: Job? = null
+    private var filterView: View? = null
+
+    /**
+     * Capa de color sobre toda la imagen: oscurece y da calidez en cualquier app.
+     * Es de accesibilidad porque Android 10 con poca RAM bloquea las superposiciones normales.
+     */
+    private fun showFilter(color: Int) {
+        val windows = getSystemService(WindowManager::class.java) ?: return
+        val shown = filterView
+        if (color == 0) {
+            filterView = null
+            if (shown != null) runCatching { windows.removeView(shown) }
+            return
+        }
+        if (shown != null) {
+            shown.setBackgroundColor(color)
+            return
+        }
+        val view = View(this).apply { setBackgroundColor(color) }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        )
+        runCatching { windows.addView(view, params) }
+            .onSuccess { filterView = view }
+            .onFailure { Log.w(TAG, "filtro de imagen: ${it.javaClass.simpleName} ${it.message}") }
     }
 
     private val handler = Handler(Looper.getMainLooper())
