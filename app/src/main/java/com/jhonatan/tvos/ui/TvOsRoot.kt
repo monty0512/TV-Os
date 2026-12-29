@@ -61,7 +61,6 @@ import com.jhonatan.tvos.ui.deck.DeckFrame
 import com.jhonatan.tvos.ui.deck.Section
 import com.jhonatan.tvos.ui.deck.StatusPill
 import com.jhonatan.tvos.ui.deck.ThemeBackdrop
-import com.jhonatan.tvos.data.FAVORITES
 import com.jhonatan.tvos.ui.home.Hero
 import com.jhonatan.tvos.ui.home.HomeScreen
 import com.jhonatan.tvos.ui.scenes.ScenesScreen
@@ -240,10 +239,10 @@ fun TvOsRoot(
     }
     val hiddenApps = remember(allApps, settings.hidden) { allApps.filter { it.packageName in settings.hidden } }
     // Imagen del Inicio: lo que quedó a medias; si no hay nada, lo que publican las apps favoritas.
-    val hero = remember(watchNext, shelfContent, visible) {
+    val hero = remember(watchNext, shelfContent, visible, settings.density) {
         val pending = watchNext.filter { it.packageName !in settings.hidden }.distinctBy { it.packageName to it.title }.take(MAX_ROW_ITEMS)
         if (pending.isNotEmpty()) Hero(pending, watching = true)
-        else Hero(visible.take(FAVORITES).mapNotNull { shelfContent[it.packageName]?.firstOrNull() }, watching = false)
+        else Hero(visible.take(settings.density.columns).mapNotNull { shelfContent[it.packageName]?.firstOrNull() }, watching = false)
     }
     fun reorder(transform: (UserSettings) -> UserSettings) {
         scope.launch { store.reorder(transform) }
@@ -403,7 +402,7 @@ fun TvOsRoot(
 
                         Screen.APPEARANCE -> SettingsScreen(
                             settings = settings,
-                            favorites = visible.take(FAVORITES),
+                            favorites = visible.take(settings.density.columns),
                             hidden = hiddenApps.size,
                             phones = phones.sortedByDescending { it.usedAt }.map { p ->
                                 val mine = state.profiles.firstOrNull { it.id == p.profileId }
@@ -424,6 +423,7 @@ fun TvOsRoot(
 
                         else -> HomeScreen(
                             apps = visible,
+                            columns = settings.density.columns,
                             hero = hero,
                             wideArt = art.image == null || art.wide,
                             loading = loading,

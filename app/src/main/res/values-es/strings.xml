@@ -2,7 +2,7 @@
 <resources>
     <string name="loading_apps">Cargando apps…</string>
     <string name="edit_title">Ordenar apps</string>
-    <string name="edit_hint">Selecciona una app con OK, muévela con las flechas y pulsa OK otra vez para soltarla. Las seis primeras son tus favoritas. Atrás guarda.</string>
+    <string name="edit_hint">Selecciona una app con OK, muévela con las flechas y pulsa OK otra vez para soltarla. Las %1$d primeras son tus favoritas. Atrás guarda.</string>
     <string name="edit_moving">Moviendo: %1$s</string>
     <string name="edit_selected">Seleccionada: %1$s</string>
     <string name="hide">Ocultar</string>
@@ -89,7 +89,7 @@
     <string name="set_no_phones">Ningún celular vinculado.</string>
     <string name="weather_where">Ciudad</string>
     <string name="set_per_row">Apps por fila</string>
-    <string name="set_favorites">Tus seis favoritas</string>
+    <string name="set_favorites">Tus %1$d favoritas</string>
     <string name="set_open">Abrir</string>
     <string name="set_change">Cambiar</string>
     <string name="set_city_auto">Detectar la ciudad</string>

@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 enum class ThemeMode { DARK, LIGHT, AUTO }
 
-enum class Density { LARGE, MEDIUM, COMPACT }
+/** Apps por fila. Es también cuántas favoritas se ven en la barra del Inicio. */
+enum class Density(val columns: Int) { LARGE(5), MEDIUM(6), COMPACT(7) }
 
 enum class SceneId { DAY, AFTERNOON, NIGHT }
 

@@ -37,9 +37,7 @@ import com.jhonatan.tvos.ui.components.Margin
 import com.jhonatan.tvos.ui.components.TileName
 import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.deck.SidePadding
-import com.jhonatan.tvos.data.FAVORITES
 import com.jhonatan.tvos.ui.home.FavoritesRow
-import com.jhonatan.tvos.ui.home.columns
 import com.jhonatan.tvos.ui.theme.TvText
 
 /** Todas las apps: las favoritas en su barra, el resto debajo y al final las entradas. */
@@ -56,7 +54,7 @@ fun AppsScreen(
     onUp: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
-    val rest = apps.drop(FAVORITES)
+    val rest = apps.drop(density.columns)
     val alone = rest.isEmpty() && inputs.isEmpty()
     LaunchedEffect(apps.isNotEmpty()) {
         withFrameNanos { }
@@ -69,7 +67,7 @@ fun AppsScreen(
     val margin = with(LocalDensity.current) { 44.dp.toPx() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { Margin(margin) }) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns(density)),
+            columns = GridCells.Fixed(density.columns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = SidePadding, end = SidePadding, top = 26.dp, bottom = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -79,7 +77,7 @@ fun AppsScreen(
                 Box(contentAlignment = Alignment.Center) {
                     // Sobresale 20 dp por lado para que sus apps queden alineadas con las de abajo.
                     Panel(Modifier.requiredWidth(960.dp - 56.dp).height(108.dp), alpha = 0.7f) {
-                        FavoritesRow(apps, if (alone) first else null, onLaunch, onEdit, Modifier.onPreviewKeyEvent { event ->
+                        FavoritesRow(apps, density.columns, if (alone) first else null, onLaunch, onEdit, Modifier.onPreviewKeyEvent { event ->
                             val n = event.nativeKeyEvent
                             if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_UP) return@onPreviewKeyEvent false
                             if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) onUp()

@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">TV-Os</string>
     <string name="loading_apps">Loading apps…</string>
     <string name="edit_title">Edit home row</string>
-    <string name="edit_hint">Select an app with OK, move it with the arrows and press OK again to drop it. The first six are your favorites. Back saves.</string>
+    <string name="edit_hint">Select an app with OK, move it with the arrows and press OK again to drop it. The first %1$d are your favorites. Back saves.</string>
     <string name="edit_moving">Moving: %1$s</string>
     <string name="edit_selected">Selected: %1$s</string>
     <string name="hide">Hide</string>
@@ -90,7 +90,7 @@
     <string name="set_no_phones">No phone is linked.</string>
     <string name="weather_where">City</string>
     <string name="set_per_row">Apps per row</string>
-    <string name="set_favorites">Your six favorites</string>
+    <string name="set_favorites">Your %1$d favorites</string>
     <string name="set_open">Open</string>
     <string name="set_change">Change</string>
     <string name="set_city_auto">Detect the city</string>

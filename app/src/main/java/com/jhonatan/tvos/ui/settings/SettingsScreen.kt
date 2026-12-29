@@ -85,7 +85,6 @@ import com.jhonatan.tvos.ui.components.remoteClickable
 import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.deck.SectionTitle
 import com.jhonatan.tvos.ui.deck.SidePadding
-import com.jhonatan.tvos.data.FAVORITES
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 import kotlinx.coroutines.launch
@@ -212,9 +211,9 @@ private fun GroupTile(group: Group, current: Boolean, modifier: Modifier, onSele
 
 @Composable
 private fun Apps(settings: UserSettings, favorites: List<TvApp>, hidden: Int, stops: Stops, onChange: ((UserSettings) -> UserSettings) -> Unit, onReorder: () -> Unit) = Card(Modifier.fillMaxWidth()) {
-    CardTitle(R.string.set_favorites)
+    CardTitle(R.string.set_favorites, settings.density.columns)
     Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        repeat(FAVORITES) { i ->
+        repeat(settings.density.columns) { i ->
             Box(Modifier.weight(1f).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))) { favorites.getOrNull(i)?.let { AppFace(it) } }
         }
     }
@@ -442,8 +441,8 @@ private fun Card(modifier: Modifier, content: @Composable ColumnScope.() -> Unit
     Panel(modifier) { Column(Modifier.fillMaxWidth().padding(10.dp), content = content) }
 
 @Composable
-private fun CardTitle(@StringRes text: Int) =
-    TvText(stringResource(text), 13.5.sp, weight = FontWeight.SemiBold, color = LocalTv.current.fgMuted, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
+private fun CardTitle(@StringRes text: Int, vararg args: Any) =
+    TvText(stringResource(text, *args), 13.5.sp, weight = FontWeight.SemiBold, color = LocalTv.current.fgMuted, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
 
 @Composable
 private fun Line() = Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(LocalTv.current.line))

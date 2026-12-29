@@ -126,11 +126,11 @@ class DeckTest {
                             { id, s -> settings = settings.copy(activeScene = id, scenes = settings.scenes + (id to s)) },
                         )
                         Section.SETTINGS -> SettingsScreen(
-                            settings, apps.take(6), 3, phones, { settings = it(settings) },
+                            settings, apps.take(settings.density.columns), 3, phones, { settings = it(settings) },
                             SettingsActions({ calls += "ordenar" }, { calls += "vincular" }, { calls += "olvidar $it" }),
                         )
                         else -> HomeScreen(
-                            apps, hero, art.image == null || art.wide, false, 0, row, { row = it }, profile, weather, {},
+                            apps, settings.density.columns, hero, art.image == null || art.wide, false, 0, row, { row = it }, profile, weather, {},
                             { calls += it.label }, { calls += it.title }, { calls += "editar ${it.label}" }, { section = Section.APPS },
                         )
                     }
@@ -264,6 +264,22 @@ class DeckTest {
         focused("Apagar TV")
         press(DOWN, UP, UP, UP, UP, UP)
         rule.onNode(hasContentDescription("Volumen", substring = true) and isFocused()).assertExists()
+    }
+
+    @Test fun sieteAppsPorFila() {
+        show(Section.HOME, UserSettings(density = Density.COMPACT))
+        repeat(6) { press(RIGHT) }
+        focused("Pluto TV")
+        shot("2-inicio-7-apps")
+        press(RIGHT)
+        focused("Pluto TV")
+    }
+
+    @Test fun cincoAppsPorFila() {
+        show(Section.HOME, UserSettings(density = Density.LARGE))
+        repeat(6) { press(RIGHT) }
+        focused("Max")
+        shot("2-inicio-5-apps")
     }
 
     @Test fun ajustes() {

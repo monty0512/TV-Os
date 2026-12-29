@@ -57,8 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
-import com.jhonatan.tvos.data.Density
-import com.jhonatan.tvos.data.FAVORITES
 import com.jhonatan.tvos.data.Images
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.ShelfItem
@@ -83,13 +81,6 @@ import kotlinx.coroutines.delay
 
 private const val ROTATE_MS = 10_000L
 
-/** Columnas de Apps y de la edición según Ajustes. */
-fun columns(density: Density) = when (density) {
-    Density.LARGE -> 5
-    Density.MEDIUM -> 6
-    Density.COMPACT -> 7
-}
-
 /** Lo que enseña el Inicio: lo que estaba a medias o, si no hay nada, lo que proponen las favoritas. */
 data class Hero(val items: List<ShelfItem>, val watching: Boolean)
 
@@ -100,6 +91,8 @@ data class Hero(val items: List<ShelfItem>, val watching: Boolean)
 @Composable
 fun HomeScreen(
     apps: List<TvApp>,
+    /** Cuántas favoritas caben en la barra: "Apps por fila" de Ajustes. */
+    columns: Int,
     hero: Hero,
     /** La imagen llena la pantalla (si no, el título deja sitio a la carátula). */
     wideArt: Boolean,
@@ -144,8 +137,8 @@ fun HomeScreen(
                     }
                 },
         ) {
-            if (showRow) WatchRow(items, at, hero.watching, apps, onIndex = { index = it }, onOpenProgram, onStep = { step(it) }, wideArt)
-            else Favorites(apps, hero, at, wideArt, loading, homeEvents, profile, onIndex = { index = it }, onLaunch, onOpenProgram, onEdit, onDown = { step(true) })
+            if (showRow) WatchRow(items, at, hero.watching, apps, columns, onIndex = { index = it }, onOpenProgram, onStep = { step(it) }, wideArt)
+            else Favorites(apps, columns, hero, at, wideArt, loading, homeEvents, profile, onIndex = { index = it }, onLaunch, onOpenProgram, onEdit, onDown = { step(true) })
             StatusPill(weather, profile)
         }
     }
@@ -176,7 +169,7 @@ private fun Heading(item: ShelfItem, app: TvApp?, watching: Boolean, wideArt: Bo
 
 @Composable
 private fun BoxScope.Favorites(
-    apps: List<TvApp>, hero: Hero, at: Int, wideArt: Boolean, loading: Boolean, homeEvents: Int, profile: Profile?,
+    apps: List<TvApp>, columns: Int, hero: Hero, at: Int, wideArt: Boolean, loading: Boolean, homeEvents: Int, profile: Profile?,
     onIndex: (Int) -> Unit, onLaunch: (TvApp) -> Unit, onOpen: (ShelfItem) -> Unit, onEdit: (TvApp) -> Unit, onDown: () -> Unit,
 ) {
     val items = hero.items
@@ -234,7 +227,7 @@ private fun BoxScope.Favorites(
         TvText(stringResource(R.string.hero_empty), 16.sp, maxLines = 3)
     }
     Panel(Modifier.align(Alignment.TopCenter).padding(start = 28.dp, end = 28.dp, top = 392.dp).fillMaxWidth().height(108.dp), alpha = 0.76f) {
-        FavoritesRow(apps, firstFocus, onLaunch, onEdit, Modifier.onPreviewKeyEvent { event ->
+        FavoritesRow(apps, columns, firstFocus, onLaunch, onEdit, Modifier.onPreviewKeyEvent { event ->
             val n = event.nativeKeyEvent
             if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_DOWN) return@onPreviewKeyEvent false
             if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) onDown()
@@ -251,11 +244,11 @@ private fun BoxScope.Favorites(
     )
 }
 
-/** Las seis favoritas en su barra. */
+/** Las favoritas en su barra: tantas como [columns]. */
 @Composable
-fun BoxScope.FavoritesRow(apps: List<TvApp>, first: FocusRequester?, onLaunch: (TvApp) -> Unit, onEdit: (TvApp) -> Unit, modifier: Modifier = Modifier) {
+fun BoxScope.FavoritesRow(apps: List<TvApp>, columns: Int, first: FocusRequester?, onLaunch: (TvApp) -> Unit, onEdit: (TvApp) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        (0 until FAVORITES).forEach { i ->
+        (0 until columns).forEach { i ->
             Box(Modifier.weight(1f)) {
                 apps.getOrNull(i)?.let { app ->
                     AppTile(
@@ -271,7 +264,7 @@ fun BoxScope.FavoritesRow(apps: List<TvApp>, first: FocusRequester?, onLaunch: (
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoxScope.WatchRow(
-    items: List<ShelfItem>, at: Int, watching: Boolean, apps: List<TvApp>,
+    items: List<ShelfItem>, at: Int, watching: Boolean, apps: List<TvApp>, columns: Int,
     onIndex: (Int) -> Unit, onOpen: (ShelfItem) -> Unit, onStep: (Boolean) -> Unit, wideArt: Boolean,
 ) {
     val list = rememberLazyListState(at)
@@ -305,14 +298,14 @@ private fun BoxScope.WatchRow(
         }
     } }
     // Asoman las demás apps.
-    val rest = apps.drop(FAVORITES).take(6).ifEmpty { apps.take(6) }
+    val rest = apps.drop(columns).take(columns).ifEmpty { apps.take(columns) }
     Row(
         Modifier.offset(y = 508.dp).height(32.dp).fillMaxWidth().padding(horizontal = SidePadding).pointerInput(Unit) {
             awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Release) onStep(true) }
         },
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        (0 until 6).forEach { i ->
+        (0 until columns).forEach { i ->
             Box(Modifier.weight(1f).wrapContentHeight(Alignment.Top, unbounded = true)) {
                 rest.getOrNull(i)?.let { AppFace(it, Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))) }
             }

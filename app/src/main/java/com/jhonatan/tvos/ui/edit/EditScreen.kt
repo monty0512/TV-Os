@@ -39,7 +39,6 @@ import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.TvButton
 import com.jhonatan.tvos.ui.deck.SidePadding
-import com.jhonatan.tvos.ui.home.columns
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 
@@ -60,7 +59,7 @@ fun EditScreen(
     onDone: () -> Unit,
 ) {
     val t = LocalTv.current
-    val columns = columns(density)
+    val columns = density.columns
     val firstPkg = initialSelected ?: visible.firstOrNull()?.packageName
     var selected by remember { mutableStateOf(firstPkg) }
     var grabbed by remember { mutableStateOf(initialSelected != null) }
@@ -93,7 +92,7 @@ fun EditScreen(
     ) {
         Column(Modifier.padding(horizontal = SidePadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             TvText(stringResource(R.string.edit_title), 28.sp, weight = FontWeight.Bold)
-            TvText(stringResource(R.string.edit_hint), 14.sp, color = t.fgMuted, maxLines = 2)
+            TvText(stringResource(R.string.edit_hint, columns), 14.sp, color = t.fgMuted, maxLines = 2)
         }
 
         Row(

@@ -33,9 +33,17 @@ data class Profile(
     val favoritesAt: Long = 0,
 ) {
     val favoriteApps: List<String> get() = settings.order.take(favorites)
+
+    /** Ajustes nuevos. Si la barra crece y estaba llena, las que entran también son favoritas, aquí y en el móvil. */
+    fun adjusted(next: UserSettings, now: Long): Profile {
+        val shown = next.density.columns
+        val grows = shown > settings.density.columns && favorites in settings.density.columns until shown
+        return if (!grows) copy(settings = next)
+        else copy(settings = next, favorites = shown, favoritesAt = if (favoritesAt == 0L) 0 else now)
+    }
 }
 
-/** Apps favoritas que se ven en el Inicio: las primeras del orden del perfil. */
+/** Favoritas de un perfil nuevo. Cuántas se ven en el Inicio lo dice [Density.columns]. */
 const val FAVORITES = 6
 
 /** Resultado de [ProfilesState.used]. */
@@ -108,7 +116,7 @@ class ProfileStore(private val context: Context) {
     /** Cambia los ajustes del perfil activo. */
     suspend fun updateActive(transform: (UserSettings) -> UserSettings) = edit { s ->
         val id = s.active?.id ?: return@edit s
-        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(settings = transform(it.settings)) else it })
+        s.copy(profiles = s.profiles.map { if (it.id == id) it.adjusted(transform(it.settings), System.currentTimeMillis()) else it })
     }
 
     /** Cambia el orden desde la TV. Si toca a las favoritas, desde ahora manda este cambio sobre el del móvil. */
@@ -116,8 +124,9 @@ class ProfileStore(private val context: Context) {
         s.copy(profiles = s.profiles.map { p ->
             if (p.id != s.active?.id) return@map p
             val next = p.copy(settings = transform(p.settings))
-            if (next.settings.order.take(FAVORITES) == p.settings.order.take(FAVORITES)) next
-            else next.copy(favorites = maxOf(p.favorites, FAVORITES), favoritesAt = if (p.favoritesAt == 0L) 0 else System.currentTimeMillis())
+            val shown = next.settings.density.columns
+            if (next.settings.order.take(shown) == p.settings.order.take(shown)) next
+            else next.copy(favorites = maxOf(p.favorites, shown), favoritesAt = if (p.favoritesAt == 0L) 0 else System.currentTimeMillis())
         })
     }
 
