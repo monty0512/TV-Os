@@ -95,8 +95,6 @@ fun TvTextField(
     onDone: () -> Unit = {},
     pill: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
-    /** ◀ con el campo vacío. */
-    onLeft: (() -> Unit)? = null,
 ) {
     val t = LocalTv.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -123,9 +121,8 @@ fun TvTextField(
                 val n = event.nativeKeyEvent
                 val down = n.action == NativeKeyEvent.ACTION_DOWN
                 when (n.keyCode) {
-                    NativeKeyEvent.KEYCODE_DPAD_UP -> return@onPreviewKeyEvent true.also { if (down) focus.moveFocus(FocusDirection.Up) }
+                    NativeKeyEvent.KEYCODE_DPAD_UP -> return@onPreviewKeyEvent !down || focus.moveFocus(FocusDirection.Up)
                     NativeKeyEvent.KEYCODE_DPAD_DOWN -> return@onPreviewKeyEvent true.also { if (down) focus.moveFocus(FocusDirection.Down) }
-                    NativeKeyEvent.KEYCODE_DPAD_LEFT -> if (value.isEmpty() && onLeft != null) return@onPreviewKeyEvent true.also { if (down) onLeft() }
                 }
                 if (n.action == NativeKeyEvent.ACTION_UP &&
                     (n.keyCode == NativeKeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == NativeKeyEvent.KEYCODE_ENTER)

@@ -63,7 +63,7 @@ class AppTest {
             rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Uno").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Uno").assertIsFocused()
-            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
+            press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
             rule.onNodeWithContentDescription("Escenas").assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { rule.onAllNodesWithText("Noche").fetchSemanticsNodes().isNotEmpty() }

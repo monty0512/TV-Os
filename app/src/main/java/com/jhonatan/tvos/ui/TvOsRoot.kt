@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -45,7 +46,6 @@ import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.UserSettings
 import com.jhonatan.tvos.perf.Perf
 import com.jhonatan.tvos.ui.controlcenter.ControlCenter
-import com.jhonatan.tvos.ui.edit.EditScreen
 import com.jhonatan.tvos.data.Scene
 import com.jhonatan.tvos.data.SceneId
 import com.jhonatan.tvos.link.TvDeckLink
@@ -65,6 +65,7 @@ import com.jhonatan.tvos.ui.home.Hero
 import com.jhonatan.tvos.ui.home.HomeScreen
 import com.jhonatan.tvos.ui.scenes.ScenesScreen
 import com.jhonatan.tvos.ui.link.LinkPhoneScreen
+import com.jhonatan.tvos.ui.settings.AppActions
 import com.jhonatan.tvos.ui.settings.PhoneRow
 import com.jhonatan.tvos.ui.settings.SettingsActions
 import com.jhonatan.tvos.ui.settings.SettingsScreen
@@ -75,10 +76,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class Screen { FIRST, HOME, APPS, SCENES, SEARCH, EDIT, APPEARANCE, LINK_PHONE }
+private enum class Screen { FIRST, HOME, APPS, SCENES, SEARCH, APPEARANCE, LINK_PHONE }
 
 private const val LOG_TAG = "TvOs"
 private const val MAX_ROW_ITEMS = 10
+private const val MAX_HERO_ITEMS = 6
 private val NoArt = Art(null, Color(0xFF39415A))
 
 @Composable
@@ -104,17 +106,18 @@ fun TvOsRoot(
     var reloadKey by remember { mutableIntStateOf(0) }
     var screen by rememberSaveable { mutableStateOf<Screen?>(null) }
     var controlCenterOpen by rememberSaveable { mutableStateOf(false) }
-    var editReturn by rememberSaveable { mutableStateOf(Screen.HOME) }
-    var editInitial by rememberSaveable { mutableStateOf<String?>(null) }
+    /** App que se lleva a Ajustes para moverla. */
+    var grab by rememberSaveable { mutableStateOf<String?>(null) }
+    /** App elegida en la barra del Inicio. */
+    var homeApp by rememberSaveable { mutableStateOf<String?>(null) }
+    var contentRead by remember { mutableStateOf(false) }
     var hour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var shelfContent by remember { mutableStateOf<Map<String, List<ShelfItem>>>(emptyMap()) }
     var watchNext by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var weather by remember { mutableStateOf<WeatherNow?>(null) }
     var weatherKey by remember { mutableIntStateOf(0) }
-    var menuOpen by rememberSaveable { mutableStateOf(false) }
-    /** Paso del Inicio: false = favoritas, true = fila "Continuar viendo". */
-    var homeRow by rememberSaveable { mutableStateOf(false) }
     var artItem by remember { mutableStateOf<ShelfItem?>(null) }
+    var artApp by remember { mutableStateOf<String?>(null) }
     var art by remember { mutableStateOf(NoArt) }
     var artKey by remember { mutableIntStateOf(0) }
     var inputs by remember { mutableStateOf<List<TvInput>>(emptyList()) }
@@ -152,7 +155,7 @@ fun TvOsRoot(
         if (trimEvents > 0) Images.clear()
         if (trimEvents > 0 && reduced && !isForeground) {
             allApps = allApps.withoutIcons()
-            art = art.copy(image = null)
+            art = art.copy(image = null, soft = null)
             profileBackground = null
             themePhoto = null
         }
@@ -162,6 +165,7 @@ fun TvOsRoot(
         if (!foreground) return@LaunchedEffect
         shelfContent = content.previewByPackage()
         watchNext = content.watchNext()
+        contentRead = content.hasPermission()
         inputs = Inputs.list(context)
     }
     // Clima: cada 30 minutos mientras TV-Os está en pantalla, y al cambiar la ciudad.
@@ -199,15 +203,13 @@ fun TvOsRoot(
     LaunchedEffect(homeEvents) {
         if (homeEvents > 0 && state.onboarded) {
             controlCenterOpen = false
-            menuOpen = false
-            homeRow = false
+            homeApp = null
             screen = Screen.HOME
         }
     }
     LaunchedEffect(sectionRequest) {
         if (sectionRequest != null && state.onboarded) {
             controlCenterOpen = false
-            menuOpen = false
             screen = if (sectionRequest.second == "escenas") Screen.SCENES else Screen.APPS
         }
     }
@@ -223,8 +225,8 @@ fun TvOsRoot(
     // Si se vincula desde otra pantalla o el móvil manda abrir algo, la primera vez ya terminó.
     LaunchedEffect(state.onboarded) { if (state.onboarded && screen == Screen.FIRST) screen = Screen.HOME }
     var near by remember { mutableStateOf(false) }
-    LaunchedEffect(menuOpen, phones, state.activeId) {
-        while (menuOpen) {
+    LaunchedEffect(controlCenterOpen, phones, state.activeId) {
+        while (controlCenterOpen) {
             near = phones.any { it.profileId == state.active?.id && TvDeckLink.isNear(it.id) }
             delay(3_000)
         }
@@ -238,15 +240,19 @@ fun TvOsRoot(
             .sortedBy { orderIndex[it.packageName] ?: Int.MAX_VALUE } // estable: el resto queda alfabético
     }
     val hiddenApps = remember(allApps, settings.hidden) { allApps.filter { it.packageName in settings.hidden } }
-    // Imagen del Inicio: lo que quedó a medias; si no hay nada, lo que publican las apps favoritas.
-    val hero = remember(watchNext, shelfContent, visible, settings.density) {
-        val pending = watchNext.filter { it.packageName !in settings.hidden }.distinctBy { it.packageName to it.title }.take(MAX_ROW_ITEMS)
-        if (pending.isNotEmpty()) Hero(pending, watching = true)
-        else Hero(visible.take(settings.density.columns).mapNotNull { shelfContent[it.packageName]?.firstOrNull() }, watching = false)
+    val watching = remember(watchNext, settings.hidden) {
+        watchNext.filter { it.packageName !in settings.hidden }.distinctBy { it.packageName to it.title }
     }
-    fun reorder(transform: (UserSettings) -> UserSettings) {
-        scope.launch { store.reorder(transform) }
+    // Inicio: lo que quedó a medias en la app elegida; si no hay nada, lo que ella recomienda.
+    val hero = remember(watching, shelfContent) {
+        { app: TvApp ->
+            val pending = watching.filter { it.packageName == app.packageName }.take(MAX_HERO_ITEMS)
+            if (pending.isNotEmpty()) Hero(pending, watching = true) else Hero(shelfContent[app.packageName].orEmpty().take(MAX_HERO_ITEMS), watching = false)
+        }
     }
+    // Las favoritas se eligen en el móvil. Sin ninguno vinculado, aquí se ordenan todas.
+    val favoritesOnPhone = state.active?.let { p -> p.favoritesAt > 0 && phones.any { it.profileId == p.id } } == true
+    val fixed = if (favoritesOnPhone) state.active?.favoriteApps.orEmpty() else emptyList()
 
     // Lo que eligió la persona en su móvil. Mientras no llegue, el fondo que ya tenía en la TV.
     val look = state.active?.look
@@ -266,22 +272,22 @@ fun TvOsRoot(
     }
 
     // Imagen de lo que se está mirando. Se espera a que el foco pare: decodificar cada una al pasar frena el movimiento.
-    val tint = artItem?.let { item -> allApps.firstOrNull { it.packageName == item.packageName }?.color } ?: visible.firstOrNull()?.color ?: NoArt.tint
+    val tint = allApps.firstOrNull { it.packageName == artApp }?.color ?: visible.firstOrNull()?.color ?: NoArt.tint
     LaunchedEffect(artItem, tint, artKey) {
         val uri = artItem?.imageUri
         if (uri != null && art.image != null) delay(250)
-        art = Art(uri?.let { Images.load(context, it, 1280, 720) }, tint)
+        val next = Art(uri?.let { Images.load(context, it, 1280, 720) }, tint)
+        art = if (next.image == null || next.wide) next else next.copy(soft = Images.soft(next.image))
     }
 
     val section = when (current) {
-        Screen.HOME -> Section.HOME
-        Screen.APPS -> Section.APPS
+        Screen.HOME, Screen.APPS -> Section.HOME
         Screen.SCENES -> Section.SCENES
         Screen.SEARCH -> Section.SEARCH
         Screen.APPEARANCE -> Section.SETTINGS
         else -> null
     }
-    val canOpenControlCenter = section != null || current == Screen.EDIT
+    val canOpenControlCenter = section != null
 
     fun launchApp(app: TvApp) {
         Log.i(LOG_TAG, "launch ${app.packageName}")
@@ -294,10 +300,10 @@ fun TvOsRoot(
         intent?.let { runCatching { context.startActivity(it) } }
     }
 
+    /** Mantener OK en una app: Ajustes, con ella lista para moverla. */
     fun edit(app: TvApp) {
-        editInitial = app.packageName
-        editReturn = current
-        screen = Screen.EDIT
+        grab = app.packageName
+        screen = Screen.APPEARANCE
     }
 
     /** Pone una escena (o la quita con null). La imagen la cambia el servicio de accesibilidad al ver el ajuste. */
@@ -308,10 +314,8 @@ fun TvOsRoot(
     }
 
     BackHandler(enabled = current == Screen.HOME || current == Screen.FIRST) { /* Un launcher no se cierra con Atrás. */ }
-    BackHandler(enabled = current == Screen.HOME && homeRow) { homeRow = false }
     BackHandler(enabled = current == Screen.APPEARANCE || current == Screen.APPS || current == Screen.SCENES || current == Screen.SEARCH) { screen = Screen.HOME }
     BackHandler(enabled = current == Screen.LINK_PHONE) { screen = Screen.APPEARANCE }
-    BackHandler(enabled = current == Screen.EDIT) { screen = editReturn }
 
     CompositionLocalProvider(
         LocalTv provides tvColors(settings, hour, theme),
@@ -333,18 +337,17 @@ fun TvOsRoot(
                     true
                 },
         ) {
-            // Fondo: en el Inicio, lo que se está mirando; en lo demás, el del tema del móvil.
-            if (current != Screen.EDIT) {
-                val onTheme = theme != null && (current != Screen.HOME || art.image == null)
-                if (theme != null && onTheme) ThemeBackdrop(theme, themePhoto)
+            // Fondo: en el Inicio, lo de la app elegida (o su color); en lo demás, el del tema del móvil.
+            Box(Modifier.fillMaxSize()) {
+                if (theme != null && current != Screen.HOME) ThemeBackdrop(theme, themePhoto)
                 else {
-                    val photo = profileBackground?.takeIf { current != Screen.HOME || art.image == null }?.let { Art(it, tint) }
+                    val photo = profileBackground?.takeIf { current != Screen.HOME }?.let { Art(it, tint) }
                     val behind = photo ?: art
                     if (reduced) Backdrop(behind) else Crossfade(behind, animationSpec = tween(350), label = "fondo") { Backdrop(it) }
                     val scrim = when (current) {
                         Screen.HOME -> 0f
                         Screen.SCENES -> 0.63f
-                        Screen.APPS -> 0.75f
+                        Screen.APPS -> 0.85f
                         else -> 0.8f
                     }
                     val bg = LocalTv.current.bg
@@ -360,62 +363,56 @@ fun TvOsRoot(
                     }
                 }
 
-                Screen.HOME, Screen.APPS, Screen.SCENES, Screen.SEARCH, Screen.APPEARANCE -> DeckFrame(
-                    section = section ?: Section.HOME,
-                    menuOpen = menuOpen,
-                    covered = menuOpen || controlCenterOpen,
-                    profile = state.active,
-                    near = near,
-                    onMenu = { menuOpen = it },
-                    onSection = {
-                        menuOpen = false
-                        when (it) {
-                            Section.SEARCH -> screen = Screen.SEARCH
-                            Section.CONTROL -> controlCenterOpen = true
-                            Section.HOME -> {
-                                if (current != Screen.HOME) homeRow = false
-                                screen = Screen.HOME
-                            }
-                            Section.APPS -> screen = Screen.APPS
-                            Section.SCENES -> screen = Screen.SCENES
-                            Section.SETTINGS -> screen = Screen.APPEARANCE
-                        }
-                    },
-                ) {
+                Screen.HOME, Screen.APPS, Screen.SCENES, Screen.SEARCH, Screen.APPEARANCE -> DeckFrame(covered = controlCenterOpen) { pill ->
                     when (current) {
                         Screen.APPS -> AppsScreen(
                             apps = visible,
+                            watching = watching.take(MAX_ROW_ITEMS),
                             inputs = inputs,
                             density = settings.density,
                             onLaunch = ::launchApp,
+                            onOpenProgram = ::openProgram,
                             onOpenInput = { Inputs.open(context, it) },
                             onEdit = ::edit,
-                            onUp = {
-                                homeRow = hero.items.isNotEmpty()
-                                screen = Screen.HOME
-                            },
+                            onUp = { screen = Screen.HOME },
                         )
 
-                        Screen.SEARCH -> SearchScreen(visible, hero.items, hero.watching, ::launchApp, ::openProgram, onMenu = { menuOpen = true })
+                        Screen.SEARCH -> SearchScreen(visible, watching.take(MAX_ROW_ITEMS), pill, ::launchApp, ::openProgram)
 
                         Screen.SCENES -> ScenesScreen(settings, hour, onScene = { applyScene(it, null) }, onAdjust = ::applyScene)
 
                         Screen.APPEARANCE -> SettingsScreen(
                             settings = settings,
-                            favorites = visible.take(settings.density.columns),
-                            hidden = hiddenApps.size,
+                            apps = visible.filter { it.packageName !in fixed },
+                            hidden = hiddenApps,
+                            favoritesOnPhone = favoritesOnPhone,
+                            grab = grab,
+                            weather = weather,
                             phones = phones.sortedByDescending { it.usedAt }.map { p ->
                                 val mine = state.profiles.firstOrNull { it.id == p.profileId }
-                                PhoneRow(p.id, p.name, mine, mine?.look?.at(hour)?.name.orEmpty(), mine != null && mine.id == state.active?.id, p.usedAt)
+                                PhoneRow(p.id, p.name, mine, mine != null && mine.id == state.active?.id)
                             },
                             onChange = ::update,
-                            actions = SettingsActions(
-                                onReorder = {
-                                    editInitial = null
-                                    editReturn = Screen.APPEARANCE
-                                    screen = Screen.EDIT
+                            appActions = AppActions(
+                                onMove = { pkg, delta ->
+                                    // La app se saca de su sitio y se inserta en el destino; las del móvil van siempre delante.
+                                    val list = visible.map { it.packageName }.filter { it !in fixed }.toMutableList()
+                                    val from = list.indexOf(pkg)
+                                    val to = from + delta
+                                    if (from >= 0 && to in list.indices) {
+                                        list.removeAt(from)
+                                        list.add(to, pkg)
+                                        update { it.copy(order = fixed + list) }
+                                    }
                                 },
-                                onLinkPhone = { screen = Screen.LINK_PHONE },
+                                onHide = { pkg -> update { it.copy(hidden = it.hidden + pkg, order = it.order - pkg) } },
+                                onRestore = { pkg -> update { it.copy(hidden = it.hidden - pkg) } },
+                            ),
+                            actions = SettingsActions(
+                                onLinkPhone = {
+                                    grab = null
+                                    screen = Screen.LINK_PHONE
+                                },
                                 onForgetPhone = { TvDeckLink.forget(context, it) },
                                 onWeatherChanged = { weatherKey++ },
                             ),
@@ -424,59 +421,53 @@ fun TvOsRoot(
                         else -> HomeScreen(
                             apps = visible,
                             columns = settings.density.columns,
+                            selected = homeApp,
+                            onSelect = { homeApp = it },
                             hero = hero,
+                            known = contentRead,
                             wideArt = art.image == null || art.wide,
                             loading = loading,
                             homeEvents = homeEvents,
-                            row = homeRow,
-                            onRow = { homeRow = it },
                             profile = state.active,
                             weather = weather,
-                            onArt = { artItem = it },
+                            pill = pill,
+                            onMenu = { controlCenterOpen = true },
+                            onArt = { app, item ->
+                                artApp = app?.packageName
+                                artItem = item
+                            },
                             onLaunch = ::launchApp,
                             onOpenProgram = ::openProgram,
                             onEdit = ::edit,
-                            onAllApps = { screen = Screen.APPS },
+                            onDown = { if (watching.isNotEmpty() || inputs.isNotEmpty() || visible.size > settings.density.columns) screen = Screen.APPS },
                         )
                     }
-                    if (current != Screen.HOME && current != Screen.APPS) StatusPill(weather, state.active)
+                    if (current != Screen.HOME && current != Screen.APPS) StatusPill(weather, state.active, Modifier.focusRequester(pill)) { controlCenterOpen = true }
                 }
 
-                Screen.EDIT -> EditScreen(
-                    visible = visible,
-                    hidden = hiddenApps,
-                    density = settings.density,
-                    initialSelected = editInitial,
-                    onMove = { pkg, delta ->
-                        // Como en Apple TV: la app se saca de su sitio y se inserta en el destino;
-                        // el resto se reacomoda. ▲▼ mueven una fila entera (delta = ±columnas).
-                        val list = visible.map { it.packageName }.toMutableList()
-                        val i = list.indexOf(pkg)
-                        val j = (i + delta).coerceIn(0, list.lastIndex)
-                        if (i >= 0 && j != i) {
-                            list.removeAt(i)
-                            list.add(j, pkg)
-                            reorder { it.copy(order = list) }
-                        }
-                    },
-                    onHide = { pkg -> reorder { it.copy(hidden = it.hidden + pkg, order = it.order - pkg) } },
-                    onRestore = { pkg -> update { it.copy(hidden = it.hidden - pkg) } },
-                    onDone = { screen = editReturn },
-                )
-
                 Screen.LINK_PHONE -> LinkPhoneScreen(first = false, onBack = { screen = Screen.APPEARANCE })
-
             }
 
             if (controlCenterOpen) {
                 ControlCenter(
                     profile = state.active,
+                    near = near,
+                    section = section ?: Section.HOME,
+                    onSection = {
+                        controlCenterOpen = false
+                        grab = null
+                        screen = when (it) {
+                            Section.HOME -> Screen.HOME
+                            Section.SEARCH -> Screen.SEARCH
+                            Section.SCENES -> Screen.SCENES
+                            Section.SETTINGS -> Screen.APPEARANCE
+                        }
+                    },
                     onClose = { controlCenterOpen = false },
                 )
             }
 
             // Después del contenido: lo que está encima se cierra primero.
-            BackHandler(enabled = menuOpen) { menuOpen = false }
             BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
 
             UsingNotice(state.active)

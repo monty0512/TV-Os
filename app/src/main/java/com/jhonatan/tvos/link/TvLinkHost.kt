@@ -12,6 +12,7 @@ import android.provider.Settings
 import com.jhonatan.tvos.MainActivity
 import com.jhonatan.tvos.data.AppIcons
 import com.jhonatan.tvos.data.AppRepository
+import com.jhonatan.tvos.data.Density
 import com.jhonatan.tvos.data.Backgrounds
 import com.jhonatan.tvos.data.Images
 import com.jhonatan.tvos.data.PhoneLook
@@ -61,6 +62,7 @@ class TvLinkHost(private val context: Context, override val tvId: String) : Link
             .put("perfil", if (active == null) JSONObject.NULL else JSONObject().put("id", active.id).put("nombre", active.name))
             .put("miPerfilActivo", active != null && active.id == phone.profileId)
             .put("enInicio", MainActivity.isVisible)
+            .put("favoritasVisibles", (active?.settings?.density ?: Density.MEDIUM).columns)
             .put("salvapantallas", TvOsAccessibilityService.dreaming)
             .put("escena", active?.takeIf { it.id == phone.profileId }?.settings?.activeScene?.let(::sceneName) ?: JSONObject.NULL)
             .put("apps", appsVersion(launchable()))

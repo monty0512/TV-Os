@@ -1,22 +1,21 @@
 package com.jhonatan.tvos.ui.settings
 
-import android.text.format.DateUtils
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,43 +23,45 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.City
 import com.jhonatan.tvos.data.Density
@@ -68,181 +69,214 @@ import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.UserSettings
 import com.jhonatan.tvos.data.Weather
-import com.jhonatan.tvos.system.Memory
-import com.jhonatan.tvos.system.Network
-import com.jhonatan.tvos.system.NetworkKind
-import com.jhonatan.tvos.system.Power
-import com.jhonatan.tvos.system.SleepTimer
+import com.jhonatan.tvos.data.WeatherNow
 import com.jhonatan.tvos.system.SystemSettings
-import com.jhonatan.tvos.ui.components.AppFace
+import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.Glyph
+import com.jhonatan.tvos.ui.components.Margin
 import com.jhonatan.tvos.ui.components.ProfileAvatar
-import com.jhonatan.tvos.ui.components.TvButton
+import com.jhonatan.tvos.ui.components.TileName
 import com.jhonatan.tvos.ui.components.TvTextField
 import com.jhonatan.tvos.ui.components.focusRing
-import com.jhonatan.tvos.ui.components.grow
 import com.jhonatan.tvos.ui.components.remoteClickable
 import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.deck.SectionTitle
 import com.jhonatan.tvos.ui.deck.SidePadding
+import com.jhonatan.tvos.ui.deck.icon
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
-import kotlinx.coroutines.launch
 import java.util.Locale
-
-private enum class Group(@StringRes val label: Int, @DrawableRes val icon: Int, val from: Color, val to: Color) {
-    APPS(R.string.set_apps, R.drawable.ic_apps, Color(0xFFFF8A65), Color(0xFFE0482F)),
-    WEATHER(R.string.weather, R.drawable.ic_cloud, Color(0xFF5FD0E8), Color(0xFF1B8FB5)),
-    PHONES(R.string.set_phones, R.drawable.ic_phone, Color(0xFF5DDC86), Color(0xFF1F9D4D)),
-    TV(R.string.set_this_tv, R.drawable.ic_tv, Color(0xFFA3A9B6), Color(0xFF5F6573)),
-}
+import kotlinx.coroutines.launch
 
 /** Adónde lleva cada opción que abre otra pantalla. */
 class SettingsActions(
-    val onReorder: () -> Unit = {},
     val onLinkPhone: () -> Unit = {},
     val onForgetPhone: (String) -> Unit = {},
     val onWeatherChanged: () -> Unit = {},
 )
 
+/** Mover una app [delta] sitios entre las que se ordenan aquí, ocultarla o volver a mostrarla. */
+class AppActions(val onMove: (String, delta: Int) -> Unit, val onHide: (String) -> Unit, val onRestore: (String) -> Unit)
+
 /** Un móvil vinculado y quién lo usa. [profile] null = todavía no ha abierto la app nueva. */
-class PhoneRow(val id: String, val name: String, val profile: Profile?, val theme: String, val active: Boolean, val usedAt: Long)
+class PhoneRow(val id: String, val name: String, val profile: Profile?, val active: Boolean)
 
-/** Paradas del foco: ▲ ▼ recorren todas las filas, primero la tarjeta izquierda y luego la derecha. */
-private class Stops {
-    val group = FocusRequester()
-    val first = FocusRequester()
-    val leftEnd = FocusRequester()
-    val rightStart = FocusRequester()
-    /** Hay filas que elegir en la tarjeta derecha. */
-    var hasRight = false
-}
-
-/** Ajustes: grupos en una barra y debajo sus opciones. ◀ ▶ cambian el valor en la misma fila, al instante. */
-@OptIn(ExperimentalComposeUiApi::class)
+/** Ajustes en una sola pantalla: apps arriba y, debajo, clima, móviles y esta TV. */
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
-    favorites: List<TvApp>,
-    hidden: Int,
+    /** Las que se ordenan aquí: sin las favoritas, que se eligen en el móvil. */
+    apps: List<TvApp>,
+    hidden: List<TvApp>,
+    /** Las favoritas las manda el móvil. */
+    favoritesOnPhone: Boolean,
+    /** App que se llega moviendo desde el Inicio. */
+    grab: String?,
+    weather: WeatherNow?,
     phones: List<PhoneRow>,
     onChange: ((UserSettings) -> UserSettings) -> Unit,
+    appActions: AppActions,
     actions: SettingsActions,
 ) {
     val t = LocalTv.current
-    var group by rememberSaveable { mutableStateOf(Group.APPS) }
-    var inRows by remember { mutableStateOf(false) }
-    val stops = remember { Stops() }
+    val first = remember { FocusRequester() }
+    // De lo primero de cada tarjeta se sube a las apps, no a la tarjeta de al lado.
+    val appsRow = remember { FocusRequester() }
+    val top = Modifier.focusProperties { up = appsRow }
+    var hint by remember { mutableStateOf<String?>(null) }
+    val taken = remember { grab?.takeIf { g -> apps.any { it.packageName == g } } }
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { stops.group.requestFocus() }
+        if (taken == null) runCatching { first.requestFocus() }
     }
-    BackHandler(enabled = inRows) { runCatching { stops.group.requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         SectionTitle(stringResource(R.string.section_settings))
-        Row(
-            Modifier
-                .padding(start = 28.dp, end = 28.dp, top = 88.dp)
-                .fillMaxWidth()
-                .background(Color.White.copy(alpha = if (t.isDark) 0.16f else 0.8f), RoundedCornerShape(28.dp))
-                .border(1.dp, t.line.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
-                .focusGroup()
-                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Group.entries.forEach { g ->
-                GroupTile(
-                    g, g == group,
-                    Modifier.weight(1f)
-                        .focusProperties { down = stops.first }
-                        .then(if (g == group) Modifier.focusRequester(stops.group) else Modifier),
-                ) { group = g }
-            }
-        }
         Column(
-            Modifier
-                .padding(top = 222.dp, bottom = 34.dp)
-                .fillMaxSize()
-                .onFocusChanged { inRows = it.hasFocus }
-                .focusGroup()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp),
+            Modifier.padding(top = 82.dp, bottom = 32.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            key(group) {
-                when (group) {
-                    Group.APPS -> Apps(settings, favorites, hidden, stops, onChange, actions.onReorder)
-                    Group.WEATHER -> City(stops, actions.onWeatherChanged)
-                    Group.PHONES -> Phones(phones, stops, actions)
-                    Group.TV -> ThisTv(stops)
-                }
+            Card(Modifier.fillMaxWidth()) {
+                val sizes = Density.entries
+                Choice(
+                    stringResource(R.string.set_per_row), sizes.map { "${it.columns}" }, settings.density.ordinal,
+                    { i -> onChange { it.copy(density = sizes[i]) } }, Modifier.focusRequester(first),
+                )
+                Line()
+                CardTitle(if (favoritesOnPhone) R.string.set_order_rest else R.string.set_order)
+                AppsRow(apps, hidden, taken, appActions, Modifier.focusRequester(appsRow)) { hint = it }
+            }
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Card(Modifier.weight(1f).fillMaxHeight()) { WeatherCard(weather, top, actions.onWeatherChanged) }
+                Card(Modifier.weight(1f).fillMaxHeight()) { Phones(phones, top, actions) }
+                Card(Modifier.weight(1f).fillMaxHeight()) { ThisTv(settings, top, onChange) }
             }
         }
         TvText(
-            stringResource(if (inRows) R.string.set_hint_rows else R.string.set_hint_groups), 13.sp, color = t.fgMuted,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = SidePadding, bottom = 10.dp),
+            hint ?: stringResource(R.string.set_hint), 13.sp, color = t.fgMuted,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = SidePadding, bottom = 9.dp),
         )
     }
 }
 
+/** Todas en una fila: OK toma una y ◀ ▶ la mueven; mantener OK la oculta. Las ocultas van al final. */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun GroupTile(group: Group, current: Boolean, modifier: Modifier, onSelect: () -> Unit) {
-    val t = LocalTv.current
-    val name = stringResource(group.label)
-    var focused by remember { mutableStateOf(false) }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .grow(focused, 1.08f)
-                .focusRing(focused, 14.dp, gap = 0.dp)
-                .background(Brush.verticalGradient(listOf(group.from, group.to)), RoundedCornerShape(14.dp))
-                .semantics { contentDescription = name }
-                .remoteClickable(onClick = onSelect, onFocus = {
-                    focused = it
-                    if (it) onSelect()
-                }),
-            contentAlignment = Alignment.Center,
-        ) { Glyph(group.icon, 30.dp, Color.White) }
-        TvText(name, 13.5.sp, weight = if (current) FontWeight.ExtraBold else FontWeight.SemiBold, color = if (current) t.fg else t.fgMuted, modifier = Modifier.padding(top = 10.dp, bottom = 3.dp))
-        Box(Modifier.width(36.dp).height(3.dp).background(if (current) t.fg else Color.Transparent, RoundedCornerShape(2.dp)))
+private fun AppsRow(apps: List<TvApp>, hidden: List<TvApp>, taken: String?, actions: AppActions, modifier: Modifier, onHint: (String?) -> Unit) {
+    var grabbed by remember { mutableStateOf(taken) }
+    var focused by remember { mutableStateOf<String?>(null) }
+    var last by remember { mutableStateOf(taken) }
+    val all = remember(apps, hidden) { apps.map { it to false } + hidden.map { it to true } }
+    val list = rememberLazyListState((apps.indexOfFirst { it.packageName == taken } - 2).coerceAtLeast(0))
+    val stops = remember { HashMap<String, FocusRequester>() }
+    fun stop(pkg: String) = stops.getOrPut(pkg) { FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (taken == null) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { stop(taken).requestFocus() }
     }
-}
-
-@Composable
-private fun Apps(settings: UserSettings, favorites: List<TvApp>, hidden: Int, stops: Stops, onChange: ((UserSettings) -> UserSettings) -> Unit, onReorder: () -> Unit) = Card(Modifier.fillMaxWidth()) {
-    CardTitle(R.string.set_favorites, settings.density.columns)
-    Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        repeat(settings.density.columns) { i ->
-            Box(Modifier.weight(1f).aspectRatio(16f / 9).clip(RoundedCornerShape(12.dp))) { favorites.getOrNull(i)?.let { AppFace(it) } }
+    // La que se mueve no sale de la vista.
+    LaunchedEffect(all, grabbed) {
+        val at = all.indexOfFirst { it.first.packageName == grabbed }
+        if (at < 0) return@LaunchedEffect
+        // La fila se recoloca antes de medir.
+        withFrameNanos { }
+        val seen = list.layoutInfo.visibleItemsInfo
+        val width = list.layoutInfo.viewportEndOffset
+        val item = seen.firstOrNull { it.index == at }
+        if (item == null || item.offset < 0 || item.offset + item.size > width - list.layoutInfo.afterContentPadding) list.animateScrollToItem((at - 3).coerceAtLeast(0))
+    }
+    BackHandler(enabled = grabbed != null) { grabbed = null }
+    /** El foco pasa a la vecina antes de que la app cambie de sitio: si no, se iría con ella o se perdería. */
+    fun leave(i: Int) {
+        val next = all.getOrNull(i + 1) ?: all.getOrNull(i - 1) ?: return
+        runCatching { stop(next.first.packageName).requestFocus() }
+    }
+    val name = all.firstOrNull { it.first.packageName == (grabbed ?: focused) }
+    val hint = when {
+        name == null -> null
+        grabbed != null -> stringResource(R.string.set_hint_moving, name.first.label)
+        name.second -> stringResource(R.string.set_hint_hidden)
+        else -> stringResource(R.string.set_hint_apps)
+    }
+    LaunchedEffect(hint) { onHint(hint) }
+    val margin = with(LocalDensity.current) { 40.dp.toPx() }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { Margin(margin) }) {
+        LazyRow(
+            modifier.fillMaxWidth().onFocusChanged {
+                // Al aparecer también avisa "sin foco": entonces aún no se suelta la que viene del Inicio.
+                if (!it.hasFocus && focused != null) {
+                    focused = null
+                    grabbed = null
+                }
+            }.focusProperties {
+                // Se entra por la última que se eligió o por la primera que se ve, no por la que quede enfrente.
+                enter = {
+                    val seen = list.layoutInfo.visibleItemsInfo.filter { it.offset >= 0 }
+                    (seen.firstOrNull { it.key == last } ?: seen.firstOrNull())?.let { stop(it.key as String) } ?: FocusRequester.Default
+                }
+            }.focusGroup(),
+            state = list,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            itemsIndexed(all, key = { _, it -> it.first.packageName }) { i, (app, off) ->
+                val pkg = app.packageName
+                Box {
+                    AppTile(
+                        app, 106.dp, name = TileName.NEVER, grabbed = grabbed == pkg,
+                        modifier = Modifier.focusProperties { if (i == all.lastIndex) right = FocusRequester.Cancel }.focusRequester(stop(pkg)).graphicsLayer { alpha = if (off && focused != pkg) 0.45f else 1f },
+                        onFocused = {
+                            focused = pkg
+                            last = pkg
+                        },
+                        onClick = {
+                            if (off) {
+                                leave(i)
+                                actions.onRestore(pkg)
+                            } else grabbed = if (grabbed == pkg) null else pkg
+                        },
+                        onLongClick = if (off) null else {
+                            {
+                                grabbed = null
+                                leave(i)
+                                actions.onHide(pkg)
+                            }
+                        },
+                        onKey = { event ->
+                            val n = event.nativeKeyEvent
+                            val delta = when (n.keyCode) {
+                                NativeKeyEvent.KEYCODE_DPAD_LEFT -> -1
+                                NativeKeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                                NativeKeyEvent.KEYCODE_DPAD_UP, NativeKeyEvent.KEYCODE_DPAD_DOWN -> 0
+                                else -> return@AppTile false
+                            }
+                            if (grabbed != pkg) return@AppTile false
+                            if (n.action == NativeKeyEvent.ACTION_DOWN && delta != 0 && i + delta in apps.indices) actions.onMove(pkg, delta)
+                            true
+                        },
+                    )
+                    if (off) Glyph(R.drawable.ic_eye_off, 15.dp, Color.White, Modifier.align(Alignment.TopEnd).zIndex(2f).padding(5.dp))
+                }
+            }
         }
     }
-    Line()
-    val sizes = listOf(Density.LARGE to "5", Density.MEDIUM to "6", Density.COMPACT to "7")
-    Choice(
-        stringResource(R.string.set_per_row), sizes.map { it.second }, sizes.indexOfFirst { it.first == settings.density },
-        { i -> onChange { it.copy(density = sizes[i].first) } }, Modifier.start(stops),
-    )
-    Line()
-    Open(stringResource(R.string.reorder_apps), null, if (hidden > 0) pluralStringResource(R.plurals.set_hidden, hidden, hidden) else stringResource(R.string.set_open), onClick = onReorder)
-    Line()
-    Value(
-        stringResource(R.string.high_contrast), null, listOf(stringResource(R.string.cc_sleep_off), stringResource(R.string.set_yes)), if (settings.highContrast) 1 else 0,
-        { i -> onChange { it.copy(highContrast = i == 1) } },
-    ) { pick -> Switch(settings.highContrast) { pick(if (settings.highContrast) 0 else 1) } }
 }
 
-/** Ciudad del clima: automática por IP o elegida a mano (para todos los perfiles). */
+/** Temperatura y ciudad (la misma para todos los perfiles). La ciudad se cambia en su propia fila. */
 @Composable
-private fun City(stops: Stops, onWeatherChanged: () -> Unit) {
+private fun WeatherCard(weather: WeatherNow?, top: Modifier, onWeatherChanged: () -> Unit) {
+    val t = LocalTv.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val pick = remember { FocusRequester() }
+    val row = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    val answer = remember { FocusRequester() }
     var manual by remember { mutableStateOf(Weather.manualCity(context)) }
     var editing by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<City?>(null) }
     var status by remember { mutableStateOf<Int?>(null) }
+    var back by remember { mutableStateOf(false) }
 
     fun search() {
         if (query.isBlank()) return
@@ -254,186 +288,99 @@ private fun City(stops: Stops, onWeatherChanged: () -> Unit) {
         }
     }
     fun close() {
-        // El foco pasa a la fila antes de quitar la tarjeta: si no, se perdería.
-        runCatching { pick.requestFocus() }
         editing = false
+        back = true
     }
     BackHandler(enabled = editing) { close() }
-    val used = stringResource(R.string.set_city_on)
-    Cards(
-        stops,
-        left = {
-            CardTitle(R.string.weather_where)
-            val auto = Weather.autoCity(context)
-            Open(stringResource(R.string.set_city_auto), if (manual == null && auto.isNotBlank()) auto else stringResource(R.string.set_city_auto_note), if (manual == null) used else "", Modifier.start(stops)) {
-                if (manual != null) {
-                    Weather.clearManual(context)
-                    manual = null
-                    onWeatherChanged()
-                }
-            }
-            Line()
-            Open(stringResource(R.string.set_city_pick), manual, if (manual != null) used else stringResource(R.string.set_change), Modifier.leftEnd(stops).focusRequester(pick)) {
-                query = ""
-                result = null
-                status = null
-                editing = true
-            }
-        },
-        right = if (!editing) null else {
-            {
-                LaunchedEffect(Unit) {
-                    withFrameNanos { }
-                    runCatching { stops.rightStart.requestFocus() }
-                }
-                CardTitle(R.string.set_city_pick)
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TvTextField(query, { query = it }, stringResource(R.string.weather_city_hint), Modifier.rightStart(stops), width = 380.dp, onDone = ::search)
-                    val found = result
-                    TvText(found?.label ?: status?.let { stringResource(it) }.orEmpty(), 15.sp, color = LocalTv.current.fgMuted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (found == null) TvButton(stringResource(R.string.weather_search), ::search)
-                        else TvButton(stringResource(R.string.weather_save), {
-                            Weather.setManual(context, found)
-                            manual = found.name
-                            onWeatherChanged()
-                            close()
-                        })
-                        TvButton(stringResource(R.string.weather_cancel), ::close)
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun Phones(phones: List<PhoneRow>, stops: Stops, actions: SettingsActions) {
-    /** Se está eligiendo cuál desvincular. */
-    var removing by remember { mutableStateOf(false) }
-    fun close() {
-        // El foco pasa a la derecha antes de que las filas dejen de poder elegirse: si no, se perdería.
-        runCatching { stops.first.requestFocus() }
-        removing = false
+    LaunchedEffect(editing, result) {
+        withFrameNanos { }
+        if (editing) runCatching { (if (result == null) field else answer).requestFocus() }
+        else if (back) runCatching { row.requestFocus() }
     }
-    BackHandler(enabled = removing) { close() }
-    Cards(
-        stops,
-        left = {
-            CardTitle(if (removing) R.string.set_unlink_which else R.string.set_who)
-            if (phones.isEmpty()) Info(stringResource(R.string.set_no_phones), null)
-            phones.forEachIndexed { i, p ->
-                if (i > 0) Line()
-                val who = p.profile
-                val title = who?.name?.ifBlank { null } ?: p.name
-                val note = listOfNotNull(p.name.takeIf { it != title }, p.theme.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.set_theme_is, it) }).joinToString(" · ")
-                val face: @Composable () -> Unit = { if (who != null) ProfileAvatar(who, 40.dp, p.name) else Glyph(R.drawable.ic_phone, 26.dp, LocalTv.current.fgMuted) }
-                if (removing) {
-                    if (i == 0) LaunchedEffect(Unit) {
-                        withFrameNanos { }
-                        runCatching { stops.rightStart.requestFocus() }
-                    }
-                    Open(title, note, stringResource(R.string.set_unlink), if (i == 0) Modifier.focusProperties { up = stops.group }.focusRequester(stops.rightStart) else Modifier, lead = face) {
-                        close()
-                        actions.onForgetPhone(p.id)
-                    }
-                } else Info(title, note, lead = face) {
-                    val t = LocalTv.current
-                    if (p.active) Box(Modifier.background(t.accent, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        TvText(stringResource(R.string.set_using), 13.sp, weight = FontWeight.Bold, color = t.onAccent)
-                    } else if (p.usedAt > 0) TvText(
-                        DateUtils.getRelativeTimeSpanString(p.usedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(), 13.5.sp, color = t.fgMuted,
-                    )
-                }
+    CardTitle(R.string.weather)
+    val auto = Weather.autoCity(context)
+    if (!editing) {
+        Row(Modifier.row(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (weather != null) {
+                Glyph(weather.icon(), 32.dp, t.fg)
+                TvText("${weather.tempC}°", 28.sp, weight = FontWeight.ExtraBold)
+            } else TvText("—", 28.sp, color = t.fgMuted)
+        }
+        Line()
+        Open(stringResource(R.string.weather_city_hint), stringResource(if (manual == null) R.string.set_city_found else R.string.set_city_chosen), manual ?: auto, top.focusRequester(row)) {
+            query = ""
+            result = null
+            status = null
+            editing = true
+        }
+    } else {
+        TvTextField(query, { query = it; result = null; status = null }, stringResource(R.string.weather_city_new), top.padding(horizontal = 6.dp).focusRequester(field), width = 256.dp, onDone = ::search)
+        val found = result
+        if (found != null) Open(found.label, null, stringResource(R.string.set_use), Modifier.focusRequester(answer)) {
+            Weather.setManual(context, found)
+            manual = found.name
+            onWeatherChanged()
+            close()
+        } else TvText(stringResource(status ?: R.string.weather_type), 13.sp, color = t.fgMuted, maxLines = 2, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+        Line()
+        Open(stringResource(R.string.set_city_auto), null, auto) {
+            if (manual != null) {
+                Weather.clearManual(context)
+                manual = null
+                onWeatherChanged()
             }
-        },
-        right = {
-            CardTitle(R.string.set_phones)
-            Open(stringResource(if (phones.isEmpty()) R.string.set_link_one else R.string.set_link_another), stringResource(R.string.set_link_note), "", Modifier.start(stops), onClick = actions.onLinkPhone)
-            if (phones.isNotEmpty()) {
-                Line()
-                Open(stringResource(R.string.set_unlink_phone), stringResource(R.string.set_unlink_note), "") { removing = true }
+            close()
+        }
+    }
+}
+
+/** Quién puede usar la TV. OK sobre un móvil pregunta si se desvincula y otro OK lo confirma. */
+@Composable
+private fun Phones(phones: List<PhoneRow>, top: Modifier, actions: SettingsActions) {
+    val t = LocalTv.current
+    var asking by remember { mutableStateOf<String?>(null) }
+    val link = remember { FocusRequester() }
+    BackHandler(enabled = asking != null) { asking = null }
+    CardTitle(R.string.set_phones)
+    phones.forEachIndexed { i, p ->
+        key(p.id) {
+            val who = p.profile
+            val title = who?.name?.ifBlank { null } ?: p.name
+            val ask = asking == p.id
+            Open(
+                if (ask) stringResource(R.string.set_unlink_ask, title) else title,
+                if (ask) stringResource(R.string.set_unlink_note) else p.name.takeIf { it != title }, "",
+                (if (i == 0) top else Modifier).onFocusChanged { if (!it.isFocused && asking == p.id) asking = null },
+                lead = { if (who != null) ProfileAvatar(who, 34.dp, p.name) else Glyph(R.drawable.ic_phone, 24.dp, t.fgMuted) },
+                end = if (!p.active || ask) null else {
+                    { Box(Modifier.background(t.accent, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) { TvText(stringResource(R.string.set_using), 12.5.sp, weight = FontWeight.Bold, color = t.onAccent) } }
+                },
+            ) {
+                if (ask) {
+                    // El foco pasa a la fila de abajo antes de quitar esta.
+                    runCatching { link.requestFocus() }
+                    actions.onForgetPhone(p.id)
+                } else asking = p.id
             }
-        },
-        rightFocusable = false,
-    )
-    TvText(stringResource(R.string.set_follow), 13.sp, color = LocalTv.current.fgMuted, maxLines = 2, modifier = Modifier.padding(start = 20.dp, top = 14.dp))
+        }
+        Line()
+    }
+    Open(stringResource(if (phones.isEmpty()) R.string.set_link_one else R.string.set_link_another), null, "", (if (phones.isEmpty()) top else Modifier).focusRequester(link), onClick = actions.onLinkPhone)
 }
 
 @Composable
-private fun ThisTv(stops: Stops) {
+private fun ThisTv(settings: UserSettings, top: Modifier, onChange: ((UserSettings) -> UserSettings) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val open = stringResource(R.string.set_open)
-    var freeing by remember { mutableStateOf(false) }
-    var freed by remember { mutableStateOf<Int?>(null) }
-    var free by remember { mutableIntStateOf(Memory.availableMb(context)) }
-    val total = remember { Memory.totalMb(context) }
-    var sleep by remember { mutableIntStateOf(SleepTimer.remainingMinutes(context)) }
-    var powerMissing by remember { mutableStateOf(false) }
-    Cards(
-        stops,
-        left = {
-            CardTitle(R.string.set_connection)
-            val network = remember { Network.kind(context) }
-            Open(
-                stringResource(if (network == NetworkKind.ETHERNET) R.string.cc_ethernet else R.string.cc_wifi),
-                stringResource(if (network == NetworkKind.NONE) R.string.cc_no_network else R.string.cc_connected), open, Modifier.start(stops),
-            ) { SystemSettings.openWifi(context) }
-            Line()
-            Open(stringResource(R.string.cc_picture), stringResource(R.string.set_picture_note), open) { SystemSettings.openPicture(context) }
-            Line()
-            Open(stringResource(R.string.set_all), null, open, Modifier.leftEnd(stops)) { SystemSettings.openSettings(context) }
-        },
-        right = {
-            CardTitle(R.string.app_name)
-            val gained = freed
-            Open(
-                stringResource(R.string.set_memory),
-                if (gained != null) stringResource(R.string.cc_free_of_freed, free, total, gained) else stringResource(R.string.cc_free_of, free, total),
-                stringResource(if (freeing) R.string.cc_freeing else R.string.set_memory_free), Modifier.rightStart(stops),
-            ) {
-                if (!freeing) {
-                    freeing = true
-                    scope.launch {
-                        freed = Memory.freeBackgroundApps(context)
-                        free = Memory.availableMb(context)
-                        freeing = false
-                    }
-                }
-            }
-            Line()
-            Open(
-                stringResource(R.string.cc_sleep), if (powerMissing) stringResource(R.string.cc_power_unavailable) else null,
-                if (sleep > 0) stringResource(R.string.cc_sleep_min, sleep) else stringResource(R.string.cc_sleep_off),
-            ) {
-                // Cicla: no → 15 → 30 → 60 → 90 → no
-                val next = SleepTimer.OPTIONS_MIN.firstOrNull { it > sleep } ?: 0
-                if (next > 0 && !Power.isAvailable(context)) powerMissing = true
-                else {
-                    SleepTimer.set(context, next)
-                    sleep = next
-                }
-            }
-            Line()
-            val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?" }
-            Info(stringResource(R.string.set_version), version)
-        },
-    )
-}
-
-private fun Modifier.start(s: Stops) = focusProperties { up = s.group }.focusRequester(s.first)
-private fun Modifier.leftEnd(s: Stops) = focusProperties { if (s.hasRight) down = s.rightStart }.focusRequester(s.leftEnd)
-private fun Modifier.rightStart(s: Stops) = focusProperties { up = s.leftEnd }.focusRequester(s.rightStart)
-
-/** Una o dos tarjetas a media pantalla. */
-@Composable
-private fun Cards(stops: Stops, left: @Composable ColumnScope.() -> Unit, right: (@Composable ColumnScope.() -> Unit)?, rightFocusable: Boolean = true) {
-    stops.hasRight = right != null && rightFocusable
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        Card(Modifier.weight(1f), left)
-        if (right != null) Card(Modifier.weight(1f), right) else Spacer(Modifier.weight(1f))
-    }
+    CardTitle(R.string.set_this_tv)
+    // Un interruptor: OK lo cambia y ◀ ▶ pasan a la tarjeta de al lado.
+    Open(
+        stringResource(R.string.high_contrast), null, "", top,
+        end = { Switch(settings.highContrast) },
+    ) { onChange { it.copy(highContrast = !it.highContrast) } }
+    Line()
+    Open(stringResource(R.string.set_all), null, "") { SystemSettings.openSettings(context) }
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?" }
+    TvText("${stringResource(R.string.app_name)} $version", 12.sp, color = LocalTv.current.fgMuted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
 }
 
 @Composable
@@ -441,8 +388,8 @@ private fun Card(modifier: Modifier, content: @Composable ColumnScope.() -> Unit
     Panel(modifier) { Column(Modifier.fillMaxWidth().padding(10.dp), content = content) }
 
 @Composable
-private fun CardTitle(@StringRes text: Int, vararg args: Any) =
-    TvText(stringResource(text, *args), 13.5.sp, weight = FontWeight.SemiBold, color = LocalTv.current.fgMuted, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
+private fun CardTitle(@StringRes text: Int) =
+    TvText(stringResource(text), 13.5.sp, weight = FontWeight.SemiBold, color = LocalTv.current.fgMuted, modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp))
 
 @Composable
 private fun Line() = Box(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp).background(LocalTv.current.line))
@@ -455,18 +402,9 @@ private fun RowScope.Titles(title: String, note: String?) = Column(Modifier.weig
 
 private fun Modifier.row() = fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 6.dp)
 
-/** Dato que no se puede elegir. */
-@Composable
-private fun Info(title: String, note: String?, lead: @Composable () -> Unit = {}, end: @Composable () -> Unit = {}) =
-    Row(Modifier.row(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        lead()
-        Titles(title, note)
-        end()
-    }
-
 /** Fila que abre algo o hace una acción. */
 @Composable
-private fun Open(title: String, note: String?, value: String, modifier: Modifier = Modifier, lead: @Composable () -> Unit = {}, onClick: () -> Unit) {
+private fun Open(title: String, note: String?, value: String, modifier: Modifier = Modifier, lead: @Composable () -> Unit = {}, end: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
     Row(
@@ -481,8 +419,10 @@ private fun Open(title: String, note: String?, value: String, modifier: Modifier
     ) {
         lead()
         Titles(title, note)
-        TvText(value, 14.5.sp, color = t.fgMuted)
-        Glyph(R.drawable.ic_chevron, 17.dp, t.fgMuted)
+        if (end != null) end() else {
+            if (value.isNotEmpty()) TvText(value, 14.sp, color = t.fgMuted)
+            Glyph(R.drawable.ic_chevron, 17.dp, t.fgMuted)
+        }
     }
 }
 
@@ -539,10 +479,10 @@ private fun Choice(title: String, options: List<String>, index: Int, onPick: (In
     }
 
 @Composable
-private fun Switch(on: Boolean, onTap: () -> Unit) {
+private fun Switch(on: Boolean) {
     val t = LocalTv.current
     Box(
-        Modifier.size(46.dp, 27.dp).tap(onTap).background(if (on) t.accent else t.fg.copy(alpha = 0.18f), RoundedCornerShape(14.dp)).padding(3.dp),
+        Modifier.size(46.dp, 27.dp).background(if (on) t.accent else t.fg.copy(alpha = 0.18f), RoundedCornerShape(14.dp)).padding(3.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Box(Modifier.size(21.dp).background(Color.White, CircleShape)) }
 }

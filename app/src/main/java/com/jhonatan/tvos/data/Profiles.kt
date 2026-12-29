@@ -28,19 +28,11 @@ data class Profile(
     val avatarVersion: Long = 0,
     /** Tema que tiene puesto en su móvil; null = todavía no ha llegado. */
     val look: PhoneLook? = null,
-    /** Cuántas de las primeras apps son favoritas y cuándo cambiaron; 0 = nunca se unieron con las del móvil. */
+    /** Cuántas de las primeras apps son favoritas y cuándo cambiaron en el móvil, que es donde se eligen; 0 = nunca se unieron. */
     val favorites: Int = FAVORITES,
     val favoritesAt: Long = 0,
 ) {
     val favoriteApps: List<String> get() = settings.order.take(favorites)
-
-    /** Ajustes nuevos. Si la barra crece y estaba llena, las que entran también son favoritas, aquí y en el móvil. */
-    fun adjusted(next: UserSettings, now: Long): Profile {
-        val shown = next.density.columns
-        val grows = shown > settings.density.columns && favorites in settings.density.columns until shown
-        return if (!grows) copy(settings = next)
-        else copy(settings = next, favorites = shown, favoritesAt = if (favoritesAt == 0L) 0 else now)
-    }
 }
 
 /** Favoritas de un perfil nuevo. Cuántas se ven en el Inicio lo dice [Density.columns]. */
@@ -116,18 +108,7 @@ class ProfileStore(private val context: Context) {
     /** Cambia los ajustes del perfil activo. */
     suspend fun updateActive(transform: (UserSettings) -> UserSettings) = edit { s ->
         val id = s.active?.id ?: return@edit s
-        s.copy(profiles = s.profiles.map { if (it.id == id) it.adjusted(transform(it.settings), System.currentTimeMillis()) else it })
-    }
-
-    /** Cambia el orden desde la TV. Si toca a las favoritas, desde ahora manda este cambio sobre el del móvil. */
-    suspend fun reorder(transform: (UserSettings) -> UserSettings) = edit { s ->
-        s.copy(profiles = s.profiles.map { p ->
-            if (p.id != s.active?.id) return@map p
-            val next = p.copy(settings = transform(p.settings))
-            val shown = next.settings.density.columns
-            if (next.settings.order.take(shown) == p.settings.order.take(shown)) next
-            else next.copy(favorites = maxOf(p.favorites, shown), favoritesAt = if (p.favoritesAt == 0L) 0 else System.currentTimeMillis())
-        })
+        s.copy(profiles = s.profiles.map { if (it.id == id) it.copy(settings = transform(it.settings)) else it })
     }
 
     suspend fun setActive(id: String) = edit { it.copy(activeId = id) }

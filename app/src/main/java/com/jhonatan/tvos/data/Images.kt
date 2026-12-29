@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +48,9 @@ object Images {
             }.getOrNull()?.also { cache.put(key, it) }
         }
     }
+
+    /** La misma imagen desenfocada, para llenar la pantalla detrás de una pequeña. */
+    suspend fun soft(image: ImageBitmap): ImageBitmap = withContext(Dispatchers.Default) { soften(image.asAndroidBitmap(), 40).asImageBitmap() }
 
     private fun soften(source: Bitmap, blur: Int): Bitmap {
         fun Bitmap.to(width: Int) = Bitmap.createScaledBitmap(this, width.coerceAtLeast(2), (width * height / this.width).coerceAtLeast(2), true)

@@ -62,8 +62,9 @@ fun Modifier.remoteClickable(
             if (native.keyCode !in SELECT_KEYS) return@onPreviewKeyEvent false
             when (native.action) {
                 NativeKeyEvent.ACTION_DOWN -> {
-                    state[0] = true
-                    if (native.repeatCount > 0 && onLongClick != null && !state[1]) {
+                    // Las repeticiones de una pulsación que empezó en otro sitio no cuentan: al mantener OK, el foco puede cambiar.
+                    if (native.repeatCount == 0) state[0] = true
+                    if (native.repeatCount > 0 && state[0] && onLongClick != null && !state[1]) {
                         state[1] = true
                         onLongClick()
                     }

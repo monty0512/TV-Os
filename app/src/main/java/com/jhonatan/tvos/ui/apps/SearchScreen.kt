@@ -50,10 +50,10 @@ import com.jhonatan.tvos.ui.theme.TvText
 fun SearchScreen(
     apps: List<TvApp>,
     items: List<ShelfItem>,
-    watching: Boolean,
+    /** Perfil arriba a la derecha: ▲ llega a él. */
+    pill: FocusRequester,
     onLaunch: (TvApp) -> Unit,
     onOpenProgram: (ShelfItem) -> Unit,
-    onMenu: () -> Unit,
 ) {
     val t = LocalTv.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -71,9 +71,11 @@ fun SearchScreen(
     Box(Modifier.fillMaxSize()) {
         TvTextField(
             query, { query = it }, stringResource(R.string.search_hint), pill = true,
-            modifier = Modifier.padding(start = SidePadding, top = 26.dp).width(560.dp).focusProperties { if (hasResults) down = firstResult }.focusRequester(field),
+            modifier = Modifier.padding(start = SidePadding, top = 26.dp).width(560.dp).focusProperties {
+                up = pill
+                if (hasResults) down = firstResult
+            }.focusRequester(field),
             leading = { Glyph(R.drawable.ic_search, 23.dp, Color(0xFF111111)) },
-            onLeft = onMenu,
         )
         CompositionLocalProvider(LocalBringIntoViewSpec provides remember(margin) { Margin(margin) }) {
             if (foundApps.isNotEmpty()) {
@@ -90,7 +92,7 @@ fun SearchScreen(
             }
             if (foundItems.isNotEmpty()) {
                 val top = if (foundApps.isEmpty()) 104.dp else 282.dp
-                TvText(stringResource(if (watching) R.string.search_watching else R.string.suggest_row), 16.sp, weight = FontWeight.Bold, modifier = Modifier.padding(start = SidePadding, top = top))
+                TvText(stringResource(R.string.search_watching), 16.sp, weight = FontWeight.Bold, modifier = Modifier.padding(start = SidePadding, top = top))
                 LazyRow(
                     Modifier.padding(top = top + 20.dp),
                     contentPadding = PaddingValues(horizontal = SidePadding, vertical = 14.dp),

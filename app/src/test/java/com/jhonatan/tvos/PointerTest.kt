@@ -56,11 +56,12 @@ class PointerTest {
         val pointer = TvPointer(Robolectric.buildService(TvOsAccessibilityService::class.java).get())
         ActivityScenario.launch(MainActivity::class.java).use {
             fun bounds(name: String) = rule.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInWindow
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Todas las apps").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Abrir el menú").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             rule.runOnUiThread { assertTrue("TV-Os recibe el puntero", MainActivity.onTop() != null) }
-            // El menú se abre al llevar el puntero al borde izquierdo.
-            rule.runOnUiThread { pointer.goTo(ComposeRect(4f, 500f, 8f, 504f)) }
+            // El panel se abre pulsando el perfil.
+            val pill = bounds("Abrir el menú")
+            rule.runOnUiThread { pointer.goTo(pill); assertEquals("tvos", pointer.click()) }
             rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Escenas").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             val at = bounds("Escenas")

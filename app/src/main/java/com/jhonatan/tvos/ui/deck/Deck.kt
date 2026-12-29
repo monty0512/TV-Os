@@ -8,24 +8,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,22 +26,17 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -69,7 +57,7 @@ import com.jhonatan.tvos.data.WeatherNow
 import com.jhonatan.tvos.data.darken
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.ProfileAvatar
-import com.jhonatan.tvos.ui.components.displayName
+import com.jhonatan.tvos.ui.components.focusRing
 import com.jhonatan.tvos.ui.components.remoteClickable
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
@@ -80,13 +68,11 @@ import java.util.Date
 /** Margen lateral de todas las pantallas (deja libre el borde que algunas TV recortan). */
 val SidePadding = 48.dp
 
-/** Secciones, en el orden del menú lateral. */
+/** Secciones, en el orden del panel. */
 enum class Section(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    SEARCH(R.string.section_search, R.drawable.ic_search),
     HOME(R.string.section_home, R.drawable.ic_home),
-    APPS(R.string.section_apps, R.drawable.ic_apps),
+    SEARCH(R.string.section_search, R.drawable.ic_search),
     SCENES(R.string.section_scenes, R.drawable.ic_bolt),
-    CONTROL(R.string.section_control, R.drawable.ic_control),
     SETTINGS(R.string.section_settings, R.drawable.ic_settings),
 }
 
@@ -98,12 +84,17 @@ fun SceneId.label() = when (this) {
 }
 
 /** Imagen de fondo del momento y el color de su app, para cuando no hay imagen o no llena la pantalla. */
-data class Art(val image: ImageBitmap?, val tint: Color) {
+data class Art(
+    val image: ImageBitmap?,
+    val tint: Color,
+    /** La misma imagen desenfocada, si no llena la pantalla. */
+    val soft: ImageBitmap? = null,
+) {
     /** Ancha y con detalle suficiente para ocupar toda la pantalla sin recortar lo importante. */
     val wide: Boolean get() = image != null && image.width >= 480 && image.width >= image.height * 1.3f
 }
 
-/** Fondo a pantalla completa. Una imagen vertical o pequeña se ve entera sobre el color de la app. */
+/** Fondo a pantalla completa. Una imagen vertical o pequeña se ve entera sobre ella misma desenfocada. */
 @Composable
 fun Backdrop(art: Art, modifier: Modifier = Modifier) {
     val image = art.image
@@ -111,6 +102,10 @@ fun Backdrop(art: Art, modifier: Modifier = Modifier) {
         if (image == null) return@Box
         if (art.wide) Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else {
+            art.soft?.let {
+                Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+            }
             val ratio = image.width.toFloat() / image.height
             val size = if (ratio < 1) Modifier.height(330.dp) else Modifier.width(300.dp)
             Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 224.dp).then(size).aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
@@ -131,116 +126,37 @@ fun ThemeBackdrop(theme: PhoneTheme, photo: ImageBitmap?) {
 }
 
 /**
- * Marco de las secciones: el contenido y el menú lateral, que se abre con ◀ desde el borde
- * o llevando el puntero al borde izquierdo.
+ * Marco de las secciones. El panel se abre desde el perfil, arriba a la derecha:
+ * si ▲ no encuentra nada más arriba, llega a él ([content] recibe con qué marcarlo).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DeckFrame(
-    section: Section,
-    menuOpen: Boolean,
-    /** Hay algo encima (el menú o Control): al cerrarse, el foco vuelve a donde estaba. */
+    /** El panel está encima: al cerrarse, el foco vuelve a donde estaba. */
     covered: Boolean,
-    profile: Profile?,
-    /** El móvil de esa persona tiene la app abierta. */
-    near: Boolean,
-    onMenu: (Boolean) -> Unit,
-    onSection: (Section) -> Unit,
-    content: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.(pill: FocusRequester) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     val inside = remember { FocusRequester() }
+    val pill = remember { FocusRequester() }
     var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(covered) {
         if (covered) runCatching { inside.saveFocusedChild() }
         else if (wasCovered) runCatching { inside.restoreFocusedChild() }
         wasCovered = covered
     }
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .onKeyEvent { event ->
-                    val n = event.nativeKeyEvent
-                    if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_LEFT || n.action != NativeKeyEvent.ACTION_DOWN) return@onKeyEvent false
-                    // Al mantener ◀ se llega al borde pero no se abre el menú sin querer.
-                    if (!focus.moveFocus(FocusDirection.Left) && n.repeatCount == 0) onMenu(true)
-                    true
-                }
-                .focusRequester(inside)
-                .focusGroup(),
-            content = content,
-        )
-        if (menuOpen) SideMenu(section, profile, near, onMenu, onSection)
-        else Box(
-            Modifier.width(14.dp).fillMaxHeight().pointerInput(Unit) {
-                awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) onMenu(true) }
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun SideMenu(
-    section: Section,
-    profile: Profile?,
-    /** El móvil de esa persona tiene la app abierta. */
-    near: Boolean,
-    onMenu: (Boolean) -> Unit,
-    onSection: (Section) -> Unit,
-) {
-    val t = LocalTv.current
-    val fallback = stringResource(R.string.profile_default)
-    val current = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        runCatching { current.requestFocus() }
-    }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.6f to Color.Transparent))
-            .pointerInput(Unit) { detectTapGestures { onMenu(false) } },
-    ) {
-        Column(
-            Modifier
-                .padding(20.dp)
-                .width(250.dp)
-                .background(t.card, RoundedCornerShape(t.radius))
-                .border(1.dp, t.line, RoundedCornerShape(t.radius))
-                .onPreviewKeyEvent { event ->
-                    val n = event.nativeKeyEvent
-                    if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent false
-                    if (n.action == NativeKeyEvent.ACTION_DOWN) onMenu(false)
-                    true
-                }
-                .focusProperties { exit = { FocusRequester.Cancel } }
-                .focusGroup()
-                .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-        ) {
-            Row(Modifier.height(52.dp).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (profile != null) ProfileAvatar(profile, 36.dp, fallback)
-                Column(Modifier.weight(1f)) {
-                    TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (near) Box(Modifier.size(7.dp).background(Color(0xFF3ECF8E), CircleShape))
-                        TvText(stringResource(if (near) R.string.phone_near else R.string.phone_away), 12.sp, color = t.fgMuted)
-                    }
-                }
-                TvText(clock(), 14.sp, color = t.fgMuted)
+            .onKeyEvent { event ->
+                val n = event.nativeKeyEvent
+                if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_UP || n.action != NativeKeyEvent.ACTION_DOWN) return@onKeyEvent false
+                if (!focus.moveFocus(FocusDirection.Up)) runCatching { pill.requestFocus() }
+                true
             }
-            Box(Modifier.height(8.dp))
-            Section.entries.forEach { s ->
-                val name = stringResource(s.label)
-                MenuRow(name, 40.dp, { onSection(s) }, if (s == section) Modifier.focusRequester(current) else Modifier, s == section) { fg ->
-                    Glyph(s.icon, 21.dp, fg)
-                    TvText(name, 15.5.sp, weight = FontWeight.SemiBold, color = fg)
-                }
-            }
-        }
-    }
+            .focusRequester(inside)
+            .focusGroup(),
+    ) { content(pill) }
 }
 
 /** Fila que se rellena al recibir el foco. */
@@ -286,13 +202,20 @@ fun clock(): String {
     return DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", Date(now)).toString()
 }
 
-/** Clima, hora y quién usa la TV, arriba a la derecha. */
+/** Clima, hora y quién usa la TV, arriba a la derecha. OK abre el panel. */
 @Composable
-fun BoxScope.StatusPill(weather: WeatherNow?, profile: Profile?) {
+fun BoxScope.StatusPill(weather: WeatherNow?, profile: Profile?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val t = LocalTv.current
     val fallback = stringResource(R.string.profile_default)
+    val name = stringResource(R.string.panel_open)
+    var focused by remember { mutableStateOf(false) }
     Row(
-        Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).height(40.dp).background(t.card.copy(alpha = 0.76f), RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 5.dp),
+        Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp).height(40.dp).then(modifier)
+            .focusRing(focused, 20.dp, gap = 0.dp)
+            .background(t.card.copy(alpha = 0.76f), RoundedCornerShape(20.dp))
+            .semantics { contentDescription = name }
+            .remoteClickable(onClick = onClick, onFocus = { focused = it })
+            .padding(start = 16.dp, end = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -301,12 +224,12 @@ fun BoxScope.StatusPill(weather: WeatherNow?, profile: Profile?) {
             TvText("${weather.tempC}°", 15.sp, weight = FontWeight.SemiBold)
         }
         TvText(clock(), 15.sp, weight = FontWeight.SemiBold)
-        if (profile != null) ProfileAvatar(profile, 30.dp, fallback)
+        if (profile != null) ProfileAvatar(profile, 30.dp, fallback) else Glyph(R.drawable.ic_control, 22.dp, t.fg, Modifier.padding(horizontal = 4.dp))
     }
 }
 
 @DrawableRes
-private fun WeatherNow.icon(): Int = when (Weather.sky(code)) {
+fun WeatherNow.icon(): Int = when (Weather.sky(code)) {
     Sky.CLEAR -> {
         // Con la hora de la ciudad, que puede no ser la de la TV.
         val offset = utcOffsetSeconds ?: (java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000)

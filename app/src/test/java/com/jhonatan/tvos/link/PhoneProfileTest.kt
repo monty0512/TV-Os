@@ -4,7 +4,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.jhonatan.tvos.data.Backgrounds
-import com.jhonatan.tvos.data.Density
 import com.jhonatan.tvos.data.PhoneLook
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.ProfileStore
@@ -51,18 +50,6 @@ class PhoneProfileTest {
         assertEquals(listOf("y"), s.used("Jhonatan", "j", listOf("y"), 200, emptySet()).profile.favoriteApps)
         assertEquals("x", s.used("Jhonatan", "j", listOf("y"), 50, emptySet()).profile.favoriteApps.first())
         assertEquals("x", s.used("Jhonatan", "j", null, 0, emptySet()).profile.favoriteApps.first())
-    }
-
-    @Test fun alPasarASieteLaSeptimaEsFavoritaTambienEnElMovil() {
-        val linked = Profile("j", "Jhonatan", 0, old, favoritesAt = 100)
-        val seven = linked.adjusted(old.copy(density = Density.COMPACT), 500)
-        assertEquals(old.order, seven.favoriteApps)
-        assertEquals(500, seven.favoritesAt)
-        val five = seven.adjusted(seven.settings.copy(density = Density.LARGE), 900)
-        assertEquals("ver menos no borra favoritas", old.order, five.favoriteApps)
-        assertEquals(500, five.favoritesAt)
-        val few = linked.copy(favorites = 3).adjusted(old.copy(density = Density.COMPACT), 500)
-        assertEquals("no añade favoritas a quien eligió menos", 3, few.favorites)
     }
 
     @Test fun nombreNuevoYPerfilSinNombre() {
