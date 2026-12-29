@@ -53,7 +53,7 @@ import com.jhonatan.tvos.data.SceneId
 import com.jhonatan.tvos.system.Inputs
 import com.jhonatan.tvos.system.TvInput
 import com.jhonatan.tvos.system.Volume
-import com.jhonatan.tvos.ui.apps.AppsScreen
+import com.jhonatan.tvos.ui.apps.HiddenApps
 import com.jhonatan.tvos.ui.apps.SearchScreen
 import com.jhonatan.tvos.ui.deck.Art
 import com.jhonatan.tvos.ui.deck.Motion
@@ -83,8 +83,10 @@ import com.jhonatan.tvos.data.layout
 import com.jhonatan.tvos.data.themeAt
 import com.jhonatan.tvos.data.with
 import com.jhonatan.tvos.data.without
-import com.jhonatan.tvos.ui.apps.Drawer
-import com.jhonatan.tvos.ui.apps.MoveActions
+import com.jhonatan.tvos.data.Zone
+import com.jhonatan.tvos.data.unhide
+import com.jhonatan.tvos.ui.home.Drawer
+import com.jhonatan.tvos.ui.home.MoveActions
 import com.jhonatan.tvos.ui.components.Modal
 import com.jhonatan.tvos.ui.people.PersonActions
 import com.jhonatan.tvos.ui.people.PersonDialog
@@ -98,7 +100,7 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.UUID
 
-private enum class Screen { FIRST, HOME, APPS, SCENES, SEARCH, THEMES, SETTINGS }
+private enum class Screen { FIRST, HOME, SCENES, SEARCH, THEMES, SETTINGS }
 
 private const val LOG_TAG = "TvOs"
 private const val MAX_ROW_ITEMS = 10
@@ -132,8 +134,10 @@ fun TvOsRoot(
     var controlCenterOpen by rememberSaveable { mutableStateOf(false) }
     /** App tomada con OK, que se lleva con las flechas. */
     var moving by remember { mutableStateOf<Moving?>(null) }
-    /** Se entra a las apps por las ocultas, desde Ajustes. */
-    var atHidden by remember { mutableStateOf(false) }
+    /** La caja de apps del Inicio está abierta. */
+    var boxOpen by rememberSaveable { mutableStateOf(false) }
+    /** Las ocultas, encima de Ajustes. */
+    var hiddenOpen by remember { mutableStateOf(false) }
     /** Persona nueva, todavía sin guardar, o la que se está editando. */
     var draft by remember { mutableStateOf<Profile?>(null) }
     var editId by remember { mutableStateOf<String?>(null) }
@@ -145,7 +149,7 @@ fun TvOsRoot(
     var preview by remember { mutableStateOf<Theme?>(null) }
     /** Con dos temas, cuál se está eligiendo. */
     var night by remember { mutableStateOf(false) }
-    /** App elegida en la barra del Inicio. */
+    /** App elegida en la caja del Inicio. */
     var homeApp by rememberSaveable { mutableStateOf<String?>(null) }
     var contentRead by remember { mutableStateOf(false) }
     var hour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
@@ -238,6 +242,7 @@ fun TvOsRoot(
     }
     fun closeAll() {
         controlCenterOpen = false
+        hiddenOpen = false
         moving = null
         editing = null
         gallery = false
@@ -249,6 +254,7 @@ fun TvOsRoot(
         if (homeEvents > 0 && state.onboarded) {
             closeAll()
             homeApp = null
+            boxOpen = false
             screen = Screen.HOME
         }
     }
@@ -283,7 +289,7 @@ fun TvOsRoot(
             if (pending.isNotEmpty()) Hero(pending, watching = true) else Hero(shelfContent[app.packageName].orEmpty().take(MAX_HERO_ITEMS), watching = false)
         }
     }
-    val overlay = draft != null || editId != null || editing != null
+    val overlay = draft != null || editId != null || editing != null || hiddenOpen
     val shownTheme = preview?.takeIf { !overlay }?.colors() ?: state.active?.colorsAt(hour)
     val theme = remember(shownTheme) { shownTheme }
     val themePhoto = rememberThemePhoto(theme, photosAlive)
@@ -310,10 +316,13 @@ fun TvOsRoot(
     }
 
     fun drop() {
-        val layout = moving?.layout ?: return
+        val m = moving ?: return
+        val layout = m.layout
         // El sitio nuevo se ve ya; la app se suelta cuando quedó guardado.
         scope.launch {
             store.updateActive { it.with(layout) }
+            homeApp = m.after
+            boxOpen = m.zone != Zone.FAVORITES
             moving = null
         }
     }
@@ -354,7 +363,7 @@ fun TvOsRoot(
     }
 
     val section = when (current) {
-        Screen.HOME, Screen.APPS -> Section.HOME
+        Screen.HOME -> Section.HOME
         Screen.SCENES -> Section.SCENES
         Screen.SEARCH -> Section.SEARCH
         Screen.THEMES -> Section.THEMES
@@ -383,6 +392,7 @@ fun TvOsRoot(
 
     fun openSection(s: Section) {
         controlCenterOpen = false
+        boxOpen = false
         screen = when (s) {
             Section.HOME -> Screen.HOME
             Section.SEARCH -> Screen.SEARCH
@@ -394,8 +404,8 @@ fun TvOsRoot(
 
     fun openAllApps() {
         controlCenterOpen = false
-        atHidden = false
-        screen = Screen.APPS
+        screen = Screen.HOME
+        boxOpen = true
     }
 
     /** Se pone, para ver el efecto al ajustarla. */
@@ -420,7 +430,7 @@ fun TvOsRoot(
     }
 
     BackHandler(enabled = current == Screen.HOME || current == Screen.FIRST) { /* Un launcher no se cierra con Atrás. */ }
-    BackHandler(enabled = current == Screen.THEMES || current == Screen.SETTINGS || current == Screen.APPS || current == Screen.SCENES || current == Screen.SEARCH) { screen = Screen.HOME }
+    BackHandler(enabled = current == Screen.THEMES || current == Screen.SETTINGS || current == Screen.SCENES || current == Screen.SEARCH) { screen = Screen.HOME }
     // Con una app tomada, Atrás la deja donde estaba.
     BackHandler(enabled = moving != null) { moving = null }
 
@@ -454,7 +464,6 @@ fun TvOsRoot(
                     val scrim = when (current) {
                         Screen.HOME -> 0f
                         Screen.SCENES -> 0.63f
-                        Screen.APPS -> 0.85f
                         else -> 0.8f
                     }
                     val bg = LocalTv.current.bg
@@ -466,18 +475,6 @@ fun TvOsRoot(
 
                 else -> DeckFrame(covered = controlCenterOpen || overlay) { pill ->
                     when (current) {
-                        Screen.APPS -> AppsScreen(
-                            apps = drawer,
-                            watching = watching.take(MAX_ROW_ITEMS),
-                            inputs = inputs,
-                            move = MoveActions(moving?.app, ::take, { dx, dy -> moving = moving?.step(dx, dy) }, ::drop),
-                            atHidden = atHidden,
-                            onLaunch = ::launchApp,
-                            onOpenProgram = ::openProgram,
-                            onOpenInput = { Inputs.open(context, it) },
-                            onUp = { screen = Screen.HOME },
-                        )
-
                         Screen.SEARCH -> SearchScreen(visible, watching.take(MAX_ROW_ITEMS), pill, ::launchApp, ::openProgram)
 
                         Screen.SCENES -> ScenesScreen(settings, hour, onScene = { applyScene(it, null) }, onAdjust = ::applyScene)
@@ -487,10 +484,7 @@ fun TvOsRoot(
                         Screen.SETTINGS -> SettingsScreen(
                             settings, drawer.hidden.size, state.profiles, state.active, hour, weather, ::update,
                             SettingsActions(
-                                onHidden = {
-                                    atHidden = true
-                                    screen = Screen.APPS
-                                },
+                                onHidden = { hiddenOpen = drawer.hidden.isNotEmpty() },
                                 onEditPerson = ::editPerson,
                                 onNewPerson = ::newPerson,
                                 onThemes = { screen = Screen.THEMES },
@@ -499,9 +493,10 @@ fun TvOsRoot(
                         )
 
                         else -> HomeScreen(
-                            bar = drawer.favorites,
-                            columns = settings.density.columns,
-                            moving = moving?.app,
+                            apps = drawer,
+                            move = MoveActions(moving?.app, ::take, { dx, dy -> moving = moving?.step(dx, dy) }, ::drop),
+                            open = boxOpen,
+                            onOpen = { boxOpen = it },
                             selected = homeApp,
                             onSelect = { homeApp = it },
                             hero = hero,
@@ -519,16 +514,9 @@ fun TvOsRoot(
                             },
                             onLaunch = ::launchApp,
                             onOpenProgram = ::openProgram,
-                            onTake = ::take,
-                            onStep = { moving = moving?.step(it, 0) },
-                            onDrop = ::drop,
-                            onDown = {
-                                atHidden = false
-                                screen = Screen.APPS
-                            },
                         )
                     }
-                    if (current != Screen.HOME && current != Screen.APPS) StatusPill(weather, state.active, Modifier.focusRequester(pill)) { controlCenterOpen = true }
+                    if (current != Screen.HOME) StatusPill(weather, state.active, Modifier.focusRequester(pill)) { controlCenterOpen = true }
                 }
             }
 
@@ -556,6 +544,8 @@ fun TvOsRoot(
                     ),
                 )
             }
+
+            if (hiddenOpen) HiddenApps(drawer.hidden, onReturn = { app -> update { it.unhide(app.packageName, allApps.map(TvApp::packageName)) } }, onClose = { hiddenOpen = false })
 
             // Primera vez, persona nueva o editar una: la misma ventana.
             LaunchedEffect(current) { if (current == Screen.FIRST && draft == null) newPerson() }

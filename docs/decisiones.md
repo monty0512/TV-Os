@@ -37,6 +37,16 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Instalación y actualización | Solo con el script de PC: `install` (APK + permisos) ofrece aplicar `cleanup` al final |
 | Nombre | TV-Os |
 
+## Decisiones de la v1.6.0 (reemplazan a las de abajo)
+| Tema | Decisión |
+|---|---|
+| Panel | Uno solo (`ControlCenter`): en el Inicio y encima de cualquier app. Lo que abre una pantalla de TV-Os desde otra app va por `MainActivity.goIntent` |
+| Memoria | Al limpiar dice cuánto se liberó y cuánto sigue en uso del total |
+| Apps | Una caja en el Inicio (`AppsBox`): cerrada, la barra de favoritas; con ▼ crece y enseña las demás. Sin "Continuar viendo" debajo, sin favoritas repetidas y sin HDMI, que está en el panel |
+| Ocultar | Al mover una app aparece una zona debajo de la caja. Se devuelven desde Ajustes, "Apps ocultas" |
+| Buscar | Lo que quedó a medias solo sale al escribir su título |
+| Volumen del mando | Al mantenerlo, la TV solo daba un paso. Los siguientes los da el servicio de accesibilidad (`VolumeHold`), salvo que el nivel ya esté cambiando solo |
+
 ## Decisiones de la v1.5.0 (reemplazan a las de abajo)
 | Tema | Decisión |
 |---|---|

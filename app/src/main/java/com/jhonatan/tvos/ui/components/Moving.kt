@@ -47,14 +47,12 @@ fun Modifier.moveKeys(active: Boolean, onStep: (Int, Int) -> Unit, onDrop: () ->
 
 /** Flechas alrededor de la app que se mueve. */
 @Composable
-fun BoxScope.MoveArrows(vertical: Boolean) {
+fun BoxScope.MoveArrows() {
     val fg = LocalTv.current.fg
     Box(Modifier.zIndex(3f).fillMaxWidth().aspectRatio(16f / 9).offset(y = (-8).dp)) {
         Glyph(R.drawable.ic_chevron, 16.dp, fg, Modifier.align(Alignment.CenterStart).offset(x = (-18).dp).graphicsLayer { rotationZ = 180f })
         Glyph(R.drawable.ic_chevron, 16.dp, fg, Modifier.align(Alignment.CenterEnd).offset(x = 18.dp))
-        if (vertical) {
-            Glyph(R.drawable.ic_chevron, 16.dp, fg, Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).graphicsLayer { rotationZ = -90f })
-            Glyph(R.drawable.ic_chevron, 16.dp, fg, Modifier.align(Alignment.BottomCenter).offset(y = 18.dp).graphicsLayer { rotationZ = 90f })
-        }
+        Glyph(R.drawable.ic_chevron, 16.dp, fg, Modifier.align(Alignment.TopCenter).offset(y = (-18).dp).graphicsLayer { rotationZ = -90f })
+        Glyph(R.drawable.ic_chevron, 16.dp, fg, Modifier.align(Alignment.BottomCenter).offset(y = 18.dp).graphicsLayer { rotationZ = 90f })
     }
 }

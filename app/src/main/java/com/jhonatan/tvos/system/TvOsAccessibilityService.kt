@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 /**
  * Servicio de accesibilidad mínimo:
  * - Mantener ≡ o pulsar SET → panel, encima de cualquier app y sin salir de ella (ver [onKeyEvent] y [OverlayPanel]).
+ * - Mantener el volumen del mando lo sigue subiendo o bajando (ver [VolumeHold]).
  * - Apagar pantalla (botón Apagar y temporizador), porque Xiaomi bloquea el administrador de dispositivo.
  * No lee el contenido de la pantalla: solo sabe qué app está abierta, para decir su nombre en el panel.
  */
@@ -44,6 +45,7 @@ class TvOsAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(homeLongPress)
+        volume.stop()
         panel.close()
         if (instance === this) instance = null
         scope.cancel()
@@ -106,9 +108,15 @@ class TvOsAccessibilityService : AccessibilityService() {
                 if (event.action == KeyEvent.ACTION_UP) openControlCenter()
                 true
             }
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                volume.onKey(event)
+                false
+            }
             else -> false
         }
     }
+
+    private val volume by lazy { VolumeHold(this, handler) }
 
     private fun handleHome(event: KeyEvent): Boolean {
         when (event.action) {

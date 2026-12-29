@@ -55,7 +55,7 @@ fun SearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val wanted = plain(query.trim())
     val foundApps = remember(wanted, apps) { apps.filter { wanted in plain(it.label) } }
-    val foundItems = remember(wanted, items) { items.filter { wanted in plain(it.title) } }
+    val foundItems = remember(wanted, items) { if (wanted.isEmpty()) emptyList() else items.filter { wanted in plain(it.title) } }
     val field = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
     val hasResults = foundApps.isNotEmpty() || foundItems.isNotEmpty()

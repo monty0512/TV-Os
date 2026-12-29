@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
 
 /** Adónde lleva cada opción que abre otra pantalla. */
 class SettingsActions(
-    /** Las ocultas, al final de todas las apps. */
+    /** Las ocultas, para devolverlas. */
     val onHidden: () -> Unit = {},
     val onEditPerson: (Profile) -> Unit = {},
     val onNewPerson: () -> Unit = {},

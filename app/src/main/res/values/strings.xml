@@ -43,7 +43,6 @@
     <string name="hero_continue">Continue</string>
     <string name="hero_open">Open</string>
     <string name="minutes_left">%1$s left</string>
-    <string name="watch_row">Continue watching</string>
     <string name="search_hint">Search apps and what you were watching</string>
     <string name="search_apps">Apps</string>
     <string name="search_watching">In what you were watching</string>
@@ -193,15 +192,6 @@
     <string name="photo_page_sending">Sending…</string>
     <string name="photo_page_done">Done. Look at the TV.</string>
     <string name="photo_page_error">It could not be sent. Check that the window is still open on the TV.</string>
-    <string name="apps_favorites">Favorites</string>
-    <string name="apps_favorites_note">Shown on the Home bar · Hold OK on an app to move it</string>
-    <string name="apps_rest">The rest</string>
-    <string name="apps_hidden">Hidden</string>
-    <string name="apps_hidden_note">Not shown anywhere else</string>
-    <string name="apps_drop">Drop it here</string>
-    <string name="moving_title">Moving %1$s</string>
-    <string name="moving_hint">▲ ▼ ◀ ▶ move it · OK drops it · Back leaves it where it was</string>
-    <string name="moving_hint_bar">◀ ▶ move it · OK drops it · Back leaves it where it was</string>
     <string name="set_bar">Favorites on the bar</string>
     <string name="set_hidden">Hidden apps</string>
     <string name="set_hidden_none">None</string>
@@ -217,4 +207,9 @@
     <string name="panel_all">All</string>
     <string name="panel_all_apps">All apps</string>
     <string name="scene_hint">OK turns it on or off · Hold OK to adjust it</string>
+    <string name="moving_title">Moving</string>
+    <string name="moving_hint">OK drops it · Back leaves it where it was</string>
+    <string name="box_hide">Drop it here to hide it</string>
+    <string name="box_hide_it">OK to hide %1$s</string>
+    <string name="hidden_note">OK returns it to the apps box</string>
 </resources>

@@ -12,6 +12,8 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
+**v1.6.0:** el mismo panel en el Inicio y encima de las apps, con escenas, secciones, apps, memoria que sigue en uso y HDMI; una sola caja de apps que crece con ▼, sin filas repetidas; las ocultas, solo en Ajustes; y mantener el botón de volumen lo sigue cambiando.
+
 **v1.5.1:** la imagen de los sugeridos se acerca despacio y pasa a la siguiente fundiéndose; se apaga sola si la TV no puede.
 
 **v1.5.0:** la TV completa por sí sola, sin la app del móvil. Personas y 19 temas con editor en la TV, fotos por QR o USB, organizar las apps manteniendo OK, Ajustes en una pantalla y panel encima de cualquier app sin salir de ella.

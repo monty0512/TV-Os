@@ -1,6 +1,7 @@
 package com.jhonatan.tvos.ui.home
 
 import android.view.KeyEvent as NativeKeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,16 +55,11 @@ import com.jhonatan.tvos.data.ShelfItem
 import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.data.WeatherNow
 import com.jhonatan.tvos.ui.components.AppFace
-import com.jhonatan.tvos.ui.components.AppTile
-import com.jhonatan.tvos.ui.components.MoveArrows
-import com.jhonatan.tvos.ui.components.moveKeys
 import com.jhonatan.tvos.ui.components.Glyph
-import com.jhonatan.tvos.ui.components.TileName
 import com.jhonatan.tvos.ui.components.focusRing
 import com.jhonatan.tvos.ui.components.greeting
 import com.jhonatan.tvos.ui.components.grow
 import com.jhonatan.tvos.ui.components.remoteClickable
-import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.deck.StatusPill
 import com.jhonatan.tvos.ui.theme.LocalTv
@@ -79,18 +74,17 @@ data class Hero(val items: List<ShelfItem>, val watching: Boolean)
 
 /**
  * Inicio a pantalla completa: la barra de favoritas y, detrás, lo de la app elegida en ella.
- * La imagen de fondo la pinta la raíz: aquí se avisa con [onArt] de cuál toca. ▼ lleva a Continuar viendo y las demás apps.
+ * La imagen de fondo la pinta la raíz: aquí se avisa con [onArt] de cuál toca. ▼ abre la caja con las demás apps.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeScreen(
-    /** Las favoritas, con la que se mueve ya en su sitio nuevo. */
-    bar: List<TvApp>,
-    /** Cuántas caben en la barra. */
-    columns: Int,
-    /** App que se está moviendo; null = ninguna. */
-    moving: String?,
-    /** App elegida en la barra; null = la primera. */
+    apps: Drawer,
+    move: MoveActions,
+    /** La caja está abierta: se ven también las demás apps. */
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+    /** App elegida en la caja; null = la primera. */
     selected: String?,
     onSelect: (String) -> Unit,
     hero: (TvApp) -> Hero,
@@ -108,33 +102,43 @@ fun HomeScreen(
     onArt: (TvApp?, ShelfItem?) -> Unit,
     onLaunch: (TvApp) -> Unit,
     onOpenProgram: (ShelfItem) -> Unit,
-    onTake: (TvApp) -> Unit,
-    onStep: (Int) -> Unit,
-    onDrop: () -> Unit,
-    onDown: () -> Unit,
 ) {
-    val place = bar.indexOfFirst { it.packageName == (moving ?: selected) }.coerceAtLeast(0)
-    val app = bar.getOrNull(place)
+    val bar = apps.favorites
+    val moving = move.taken
+    // Sitio de la elegida: 0… la barra, desde [columns] las demás. Con la caja cerrada solo hay barra.
+    val wanted = moving ?: selected
+    val columns = apps.columns
+    val spot = apps.rest.indexOfFirst { it.packageName == wanted }.let { r -> if (r >= 0) columns + r else bar.indexOfFirst { it.packageName == wanted }.coerceAtLeast(0) }
+    val hiding = moving != null && apps.hidden.any { it.packageName == moving }
+    val shut = !open && moving == null
+    val place = if (hiding) HIDE else if (shut && spot >= columns) minOf(spot % columns, bar.lastIndex).coerceAtLeast(0) else spot
+    val app = if (hiding) apps.hidden.first { it.packageName == moving } else if (place < columns) bar.getOrNull(place) else apps.rest.getOrNull(place - columns)
     val shown = remember(app, hero) { app?.let(hero) ?: Hero(emptyList(), false) }
     val items = shown.items
     var index by remember(app?.packageName) { mutableIntStateOf(0) }
     val at = index.coerceIn(0, (items.size - 1).coerceAtLeast(0))
     val item = items.getOrNull(at)
     var reading by remember { mutableStateOf(false) }
-    val tiles = remember(columns) { List(columns) { FocusRequester() } }
-    val down by rememberUpdatedState(onDown)
+    val cells = remember { Cells() }
+    val down by rememberUpdatedState(onOpen)
     LaunchedEffect(app, item) { onArt(app, item) }
-    // Al pulsar Inicio (o al cargar o volver): foco en la app elegida.
-    LaunchedEffect(homeEvents, bar.isNotEmpty()) {
+    // Al pulsar Inicio (o al cargar, volver, abrir o cerrar la caja): foco en la app elegida.
+    LaunchedEffect(homeEvents, bar.isNotEmpty(), open) {
         if (bar.isEmpty()) return@LaunchedEffect
+        // Al abrirla, a la de debajo de la que se estaba mirando.
+        val to = if (open && place < columns && apps.rest.isNotEmpty()) columns + minOf(place, apps.rest.lastIndex) else place
         withFrameNanos { }
-        runCatching { tiles[place].requestFocus() }
+        cells.focus(to)
     }
     // El foco va con la que se mueve.
     var wasMoving by remember { mutableStateOf(false) }
     LaunchedEffect(place, moving) {
-        if (moving != null || wasMoving) runCatching { tiles[place].requestFocus() }
+        if (moving != null || wasMoving) cells.focus(place)
         wasMoving = moving != null
+    }
+    BackHandler(enabled = open && moving == null) {
+        cells.focus(minOf(spot % columns, bar.lastIndex))
+        onOpen(false)
     }
     // Lo de la app va pasando solo mientras el título no está elegido.
     LaunchedEffect(items, at, reading) {
@@ -151,19 +155,24 @@ fun HomeScreen(
                 .background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.62f to Color.Transparent))
                 .background(Brush.verticalGradient(0.52f to Color.Transparent, 1f to Color(0xD90B0D12)))
                 .pointerInput(Unit) {
-                    // Rueda del puntero: baja a la página siguiente.
+                    // Rueda del puntero: abre la caja y la cierra.
                     awaitPointerEventScope {
                         while (true) {
                             val e = awaitPointerEvent()
-                            if (e.type == PointerEventType.Scroll && e.changes.first().scrollDelta.y > 0) down()
+                            if (e.type == PointerEventType.Scroll && e.changes.none { it.isConsumed }) down(e.changes.first().scrollDelta.y > 0)
                         }
                     }
                 },
         ) {
+            // Abierta, la caja llega más arriba.
+            val lines = if (open) 1 else 2
             when {
-                moving != null && app != null -> Column(Modifier.padding(start = SidePadding, top = 296.dp)) {
-                    TvText(stringResource(R.string.moving_title, app.label), 20.sp, weight = FontWeight.Bold)
-                    TvText(stringResource(R.string.moving_hint_bar), 14.sp, weight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+                moving != null && app != null -> Column(Modifier.padding(start = SidePadding, top = 42.dp).widthIn(max = 560.dp)) {
+                    TvText(stringResource(R.string.moving_title), 14.sp, weight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    TvText(app.label, 40.sp, weight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(6.dp))
+                    TvText(stringResource(R.string.moving_hint), 16.sp, weight = FontWeight.Medium)
                 }
                 app == null -> Column(Modifier.padding(start = SidePadding, top = 42.dp).widthIn(max = 560.dp)) {
                     TvText(greeting(profile?.name.orEmpty()), 40.sp, weight = FontWeight.ExtraBold, maxLines = 2)
@@ -171,7 +180,7 @@ fun HomeScreen(
                 item == null -> Column(Modifier.padding(start = SidePadding, top = 42.dp).widthIn(max = 560.dp)) {
                     TvText(app.label, 14.sp, weight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
-                    TvText(stringResource(R.string.hero_open_app, app.label), 40.sp, weight = FontWeight.ExtraBold, maxLines = 2)
+                    TvText(stringResource(R.string.hero_open_app, app.label), 40.sp, weight = FontWeight.ExtraBold, maxLines = lines)
                     Spacer(Modifier.height(8.dp))
                     if (known) TvText(stringResource(R.string.hero_nothing), 16.sp, weight = FontWeight.Medium, maxLines = 2)
                 }
@@ -195,13 +204,13 @@ fun HomeScreen(
                         .focusProperties {
                             up = pill
                             right = pill
-                            this.down = tiles[place]
+                            this.down = cells[place]
                         }
                         .remoteClickable(onClick = { onOpenProgram(item) }, onFocus = { reading = it }),
                 ) {
                     TvText(stringResource(if (shown.watching) R.string.hero_watching_in else R.string.hero_suggested_in, app.label), 14.sp, weight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
-                    TvText(item.title, 40.sp, weight = FontWeight.ExtraBold, maxLines = 2)
+                    TvText(item.title, 40.sp, weight = FontWeight.ExtraBold, maxLines = lines)
                     Spacer(Modifier.height(8.dp))
                     if (reading) Row(
                         Modifier.height(40.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(start = 14.dp, end = 18.dp),
@@ -212,46 +221,19 @@ fun HomeScreen(
                     } else detail(item)?.let { TvText(it, 16.sp, weight = FontWeight.Medium, maxLines = 2) }
                 }
             }
-            if (items.size > 1 && moving == null) Row(Modifier.align(Alignment.TopCenter).padding(top = 386.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (items.size > 1 && shut) Row(Modifier.align(Alignment.TopCenter).padding(top = 386.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 items.indices.forEach {
                     Box(Modifier.width(if (it == at) 20.dp else 6.dp).height(6.dp).background(Color.White.copy(alpha = if (it == at) 1f else 0.5f), RoundedCornerShape(3.dp)))
                 }
             }
-            Panel(Modifier.align(Alignment.TopCenter).padding(start = 28.dp, end = 28.dp, top = 406.dp).fillMaxWidth().height(108.dp), alpha = 0.76f) {
-                Row(
-                    Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 20.dp).moveKeys(moving != null, { dx, _ -> onStep(dx) }, onDrop).onPreviewKeyEvent { event ->
-                        val n = event.nativeKeyEvent
-                        // ▶ en la última app abre el panel: queda justo encima.
-                        val go = when {
-                            n.keyCode == NativeKeyEvent.KEYCODE_DPAD_DOWN -> onDown
-                            n.keyCode == NativeKeyEvent.KEYCODE_DPAD_RIGHT && place == bar.lastIndex -> onMenu
-                            else -> return@onPreviewKeyEvent false
-                        }
-                        if (n.action == NativeKeyEvent.ACTION_DOWN && n.repeatCount == 0) go()
-                        true
-                    },
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    repeat(columns) { i ->
-                        // Con cinco por fila, algo más pequeñas: al crecer no tocan el borde de la barra.
-                        Box(Modifier.weight(1f).padding(horizontal = if (columns < 6) 8.dp else 0.dp)) {
-                            // Cada sitio con su clave: al cerrar lo que haya encima, el foco vuelve al que era.
-                            bar.getOrNull(i)?.let { a ->
-                                key(i) {
-                                    val grabbed = a.packageName == moving
-                                    AppTile(
-                                        a, null, onClick = { if (moving != null) onDrop() else onLaunch(a) }, onLongClick = { onTake(a) }, name = TileName.NEVER, grabbed = grabbed,
-                                        onFocused = { onSelect(a.packageName) }, modifier = Modifier.focusRequester(tiles[i]),
-                                    )
-                                    if (grabbed) MoveArrows(vertical = false)
-                                }
-                            }
-                        }
-                    }
-                }
-                if (loading && bar.isEmpty()) TvText(stringResource(R.string.loading_apps), 15.sp, modifier = Modifier.align(Alignment.Center))
-            }
-            StatusPill(weather, profile, Modifier.focusProperties { if (bar.isNotEmpty()) this.down = tiles[place] }.focusRequester(pill), onMenu)
+            AppsBox(
+                apps, open, cells, move, loading, onOpen,
+                // Mientras se mueve una, los sitios cambian de app: la elegida sigue siendo ella.
+                onFocused = { if (moving == null) onSelect(it.packageName) },
+                onLaunch = onLaunch, onMenu = onMenu,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(start = 28.dp, end = 28.dp, bottom = 26.dp),
+            )
+            StatusPill(weather, profile, Modifier.focusProperties { if (bar.isNotEmpty()) this.down = cells[place] }.focusRequester(pill), onMenu)
         }
     }
 }

@@ -1,29 +1,35 @@
 package com.jhonatan.tvos.data
 
-/** Las apps como se ven en la página de abajo: favoritas (la barra del Inicio), las demás y las ocultas. */
+/** Las apps de la caja del Inicio: favoritas (la barra) y las demás. Las ocultas solo se ven en Ajustes. */
 data class AppLayout(val favorites: List<String>, val rest: List<String>, val hidden: List<String>)
 
 enum class Zone { FAVORITES, REST, HIDDEN }
 
-/** Una app tomada con el mando. [base] son las demás, sin ella; no cambia mientras se mueve, así Atrás no deja rastro. */
+/**
+ * Una app tomada con el mando. [base] son las demás, sin ella; no cambia mientras se mueve, así Atrás no deja rastro.
+ * Al soltarla en [Zone.HIDDEN] se oculta; ahí [index] es la columna por la que bajó.
+ */
 data class Moving(val app: String, val base: AppLayout, val zone: Zone, val index: Int, val columns: Int) {
 
     /** Dónde queda todo si se suelta aquí. Con la barra llena, la última favorita baja con las demás. */
     val layout: AppLayout get() = when (zone) {
         Zone.FAVORITES -> (base.favorites.take(index) + app + base.favorites.drop(index)).let { base.copy(favorites = it.take(columns), rest = it.drop(columns) + base.rest) }
         Zone.REST -> base.copy(rest = base.rest.take(index) + app + base.rest.drop(index))
-        Zone.HIDDEN -> base.copy(hidden = base.hidden.take(index) + app + base.hidden.drop(index))
+        Zone.HIDDEN -> base.copy(hidden = base.hidden + app)
     }
+
+    /** La app elegida al soltarla: ella misma o, si se oculta, la que tenía encima. */
+    val after: String? get() = if (zone != Zone.HIDDEN) app else base.rest.lastOrNull()?.let { base.rest.getOrNull((base.rest.size - 1) / columns * columns + index) ?: it } ?: base.favorites.lastOrNull()
 
     private fun last(z: Zone) = when (z) {
         Zone.FAVORITES -> minOf(base.favorites.size, columns - 1)
         Zone.REST -> base.rest.size
-        Zone.HIDDEN -> base.hidden.size
+        Zone.HIDDEN -> columns - 1
     }
 
     fun step(dx: Int, dy: Int): Moving {
         val end = last(zone)
-        if (dy == 0) return copy(index = (index + dx).coerceIn(0, end))
+        if (dy == 0) return if (zone == Zone.HIDDEN) this else copy(index = (index + dx).coerceIn(0, end))
         val column = index % columns
         val next = Zone.entries.getOrNull(zone.ordinal + dy)
         return when {
@@ -71,3 +77,6 @@ private fun UserSettings.layoutBar(l: AppLayout): Set<String> {
     val visible = (l.favorites + l.rest + l.hidden).filter { it !in hidden }.toSet()
     return favorites.orEmpty().filter { it in visible }.take(density.columns).toSet()
 }
+
+/** Una oculta vuelve a la caja, al final de las demás. */
+fun UserSettings.unhide(app: String, installed: List<String>): UserSettings = layout(installed).let { with(it.copy(rest = it.rest + app, hidden = it.hidden - app)) }

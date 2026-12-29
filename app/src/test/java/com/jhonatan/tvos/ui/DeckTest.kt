@@ -31,7 +31,7 @@ import com.jhonatan.tvos.data.UserSettings
 import com.jhonatan.tvos.data.Weather
 import com.jhonatan.tvos.data.WeatherNow
 import com.jhonatan.tvos.system.TvInput
-import com.jhonatan.tvos.ui.apps.AppsScreen
+import com.jhonatan.tvos.ui.apps.HiddenApps
 import com.jhonatan.tvos.ui.apps.SearchScreen
 import com.jhonatan.tvos.ui.controlcenter.ControlCenter
 import com.jhonatan.tvos.ui.deck.Art
@@ -69,8 +69,12 @@ import com.jhonatan.tvos.data.ThemeGroup
 import com.jhonatan.tvos.data.ThemeKind
 import com.jhonatan.tvos.data.layout
 import com.jhonatan.tvos.data.with
-import com.jhonatan.tvos.ui.apps.Drawer
-import com.jhonatan.tvos.ui.apps.MoveActions
+import com.jhonatan.tvos.data.unhide
+import com.jhonatan.tvos.data.Zone
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import com.jhonatan.tvos.ui.home.Drawer
+import com.jhonatan.tvos.ui.home.MoveActions
 import com.jhonatan.tvos.ui.controlcenter.PanelActions
 import com.jhonatan.tvos.ui.controlcenter.PanelInfo
 import com.jhonatan.tvos.ui.people.PersonActions
@@ -155,9 +159,9 @@ class DeckTest {
             val drawer = Drawer(of(l.favorites), of(l.rest), of(l.hidden), settings.density.columns)
             val visible = drawer.favorites + drawer.rest
             fun take(app: TvApp) { moving = Moving.take(app.packageName, saved, settings.density.columns) }
-            fun drop() { settings = settings.with(moving!!.layout); moving = null }
+            fun drop() { val m = moving!!; settings = settings.with(m.layout); chosen = m.after; below = m.zone != Zone.FAVORITES; moving = null }
             CompositionLocalProvider(LocalTv provides tvColors(settings, 12, theme)) {
-                val home = section == Section.HOME && !below
+                val home = section == Section.HOME
                 if (theme != null && !home) ThemeBackdrop(theme, null) else Backdrop(art)
                 if (theme == null && !home) Box(Modifier.fillMaxSize().background(LocalTv.current.bg.copy(alpha = 0.8f)))
                 DeckFrame(covered = menu) { pill ->
@@ -176,13 +180,10 @@ class DeckTest {
                             settings, l.hidden.size, people, profile, 12, weather, { settings = it(settings) },
                             SettingsActions({ calls += "ocultas" }, { calls += "editar ${it.name}" }, { calls += "nueva" }, { calls += "temas" }),
                         )
-                        Section.HOME -> if (below) AppsScreen(
-                            drawer, watching, inputs, MoveActions(moving?.app, ::take, { x, y -> moving = moving?.step(x, y) }, ::drop), false,
-                            { calls += it.label }, { calls += it.title }, { calls += it.label }, { below = false },
-                        )
-                        else HomeScreen(
-                            drawer.favorites, settings.density.columns, moving?.app, chosen, { chosen = it }, ::hero, true, art.image == null || art.wide, false, 0, profile, weather, pill, { menu = true }, { _, _ -> },
-                            { calls += it.label }, { calls += it.title }, ::take, { moving = moving?.step(it, 0) }, ::drop, { below = true },
+                        Section.HOME -> HomeScreen(
+                            drawer, MoveActions(moving?.app, ::take, { x, y -> moving = moving?.step(x, y) }, ::drop), below, { below = it },
+                            chosen, { chosen = it }, ::hero, true, art.image == null || art.wide, false, 0, profile, weather, pill, { menu = true }, { _, _ -> },
+                            { calls += it.label }, { calls += it.title },
                         )
                     }
                     if (section != Section.HOME) StatusPill(weather, profile, Modifier.focusRequester(pill)) { menu = true }
@@ -250,28 +251,55 @@ class DeckTest {
         shot("5-imagen-vertical")
     }
 
-    @Test fun abajoContinuarViendoYApps() {
-        show(Section.HOME)
+    @Test fun unaSolaCaja() {
+        art = Art(picture(1280, 720), Color.Gray)
+        show(Section.HOME, UserSettings(density = Density.COMPACT, hidden = setOf("app.9")), inside = apps.take(20))
         press(RIGHT, RIGHT, DOWN)
-        focused(items[0].title)
-        shot("2-abajo")
-        press(RIGHT, OK)
-        assertEquals(items[1].title, calls.last())
+        focused("Kodi")
+        shot("2-caja-abierta")
+        installed.forEach { rule.onAllNodesWithContentDescription(it.label).assertCountEquals(if (it.label == "Plex") 0 else 1) }
+        rule.onNodeWithText("HDMI 1").assertDoesNotExist()
+        rule.onNodeWithText("Continuar viendo").assertDoesNotExist()
+        rule.onNodeWithText("Abrir Kodi").assertExists()
+        press(OK)
+        assertEquals("Kodi", calls.last())
         press(DOWN)
-        assertTrue("otro ▼ llega a las apps", rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().config[SemanticsProperties.ContentDescription].single() in names.take(6))
-        repeat(6) { press(DOWN) }
-        shot("3-apps-final")
-        repeat(8) { if (below) press(UP) }
-        assertFalse(below)
+        focused("Dos")
+        press(DOWN, UP, UP)
+        assertFalse("▲ desde la primera fila la cierra", below)
         focused("Disney+")
+        press(DOWN)
+        back()
+        assertFalse("Atrás también", below)
+        focused("Disney+")
+        press(DOWN)
+        repeat(5) { press(RIGHT) }
+        assertTrue("▶ al final de la fila abre el panel", menu)
     }
 
-    @Test fun abajoSinNadaPendiente() {
-        show(Section.HOME, watching = emptyList())
-        press(DOWN)
-        focused("YouTube")
-        press(DOWN, UP, UP)
+    @Test fun cajaConMuchasApps() {
+        val many = (apps + apps.map { it.copy(packageName = "b" + it.packageName, label = it.label + " 2") }).take(38)
+        show(Section.HOME, UserSettings(density = Density.LARGE), inside = many)
+        repeat(9) { press(DOWN) }
+        shot("2-caja-muchas")
+        repeat(9) { if (below) press(UP) }
         assertFalse(below)
+        focused("YouTube")
+    }
+
+    @Test fun ocultas() {
+        val hidden = mutableStateOf(apps.take(5))
+        var closed = false
+        rule.setContent { CompositionLocalProvider(LocalTv provides tvColors(UserSettings(), 12, null)) { if (!closed) HiddenApps(hidden.value, { a -> hidden.value -= a }, { closed = true }) } }
+        rule.waitForIdle()
+        focused("YouTube")
+        shot("9-ocultas")
+        press(RIGHT, OK)
+        focused("Disney+")
+        press(OK, OK, OK)
+        focused("YouTube")
+        press(OK)
+        assertTrue("con la última se cierra", closed)
     }
 
     @Test fun panel() {
@@ -498,20 +526,16 @@ class DeckTest {
         focused("YouTube")
     }
 
-    @Test fun organizarEnTodasLasApps() {
-        below = true
+    @Test fun organizarEnLaCaja() {
         show(Section.HOME, UserSettings(density = Density.COMPACT))
         press(DOWN)
-        focused("YouTube")
-        press(DOWN)
         focused("Twitch")
-        shot("11-apps")
         hold()
         focused("Twitch")
-        shot("11-apps-tomada")
+        shot("11-caja-tomada")
         press(UP, RIGHT)
         focused("Twitch")
-        shot("11-apps-favorita")
+        shot("11-caja-favorita")
         press(OK)
         assertEquals(listOf("YouTube", "Twitch", "Netflix", "Disney+", "Prime Video", "Max", "Spotify"), labels(saved.favorites))
         assertEquals("la última baja con las demás", "Pluto TV", labels(saved.rest).first())
@@ -521,20 +545,25 @@ class DeckTest {
         press(DOWN, OK)
         assertEquals(6, saved.favorites.size)
         assertEquals("Twitch", labels(saved.rest)[1])
-        shot("11-apps-hueco")
-        // Hasta la última fila: oculta.
-        hold()
-        repeat(6) { press(DOWN) }
+        assertTrue(below)
         focused("Twitch")
-        shot("11-apps-oculta")
-        press(OK)
+        // Debajo de todo: oculta. ▲ la vuelve a subir.
+        hold()
+        repeat(4) { press(DOWN) }
+        focused("OK para ocultar Twitch")
+        shot("11-caja-ocultar")
+        press(UP)
+        focused("Twitch")
+        press(DOWN, OK)
         assertEquals(listOf("Twitch"), labels(saved.hidden))
-        focused("Twitch")
-        // Desde ahí se recupera.
-        hold()
-        press(UP, OK)
+        assertTrue("la caja sigue abierta", below)
+        rule.onNodeWithContentDescription("Twitch").assertDoesNotExist()
+        assertTrue("algo tiene el foco", rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+        press(LEFT, UP)
+        // Desde Ajustes vuelve al final.
+        rule.runOnIdle { settings = settings.unhide("app.7", installed.map { it.packageName }) }
+        assertEquals("Twitch", labels(saved.rest).last())
         assertTrue(saved.hidden.isEmpty())
-        focused("Twitch")
         assertTrue("nada se abrió", calls.isEmpty())
     }
 

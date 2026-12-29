@@ -42,7 +42,6 @@
     <string name="hero_continue">Continuar</string>
     <string name="hero_open">Abrir</string>
     <string name="minutes_left">Quedan %1$s</string>
-    <string name="watch_row">Continuar viendo</string>
     <string name="search_hint">Busca apps o lo que estabas viendo</string>
     <string name="search_apps">Apps</string>
     <string name="search_watching">En lo que estabas viendo</string>
@@ -192,15 +191,6 @@
     <string name="photo_page_sending">Enviando…</string>
     <string name="photo_page_done">Listo. Mira el TV.</string>
     <string name="photo_page_error">No se pudo enviar. Revisa que la ventana siga abierta en el TV.</string>
-    <string name="apps_favorites">Favoritas</string>
-    <string name="apps_favorites_note">Salen en la barra del Inicio · Mantén OK sobre una app para moverla</string>
-    <string name="apps_rest">Las demás</string>
-    <string name="apps_hidden">Ocultas</string>
-    <string name="apps_hidden_note">No salen en ninguna otra parte</string>
-    <string name="apps_drop">Suéltala aquí</string>
-    <string name="moving_title">Moviendo %1$s</string>
-    <string name="moving_hint">▲ ▼ ◀ ▶ la mueven · OK la suelta · Atrás la deja donde estaba</string>
-    <string name="moving_hint_bar">◀ ▶ la mueven · OK la suelta · Atrás la deja donde estaba</string>
     <string name="set_bar">Favoritas en la barra</string>
     <string name="set_hidden">Apps ocultas</string>
     <string name="set_hidden_none">Ninguna</string>
@@ -216,4 +206,9 @@
     <string name="panel_all">Todas</string>
     <string name="panel_all_apps">Todas las apps</string>
     <string name="scene_hint">OK la pone o la quita · Mantén OK para ajustarla</string>
+    <string name="moving_title">Moviendo</string>
+    <string name="moving_hint">OK la suelta · Atrás la deja donde estaba</string>
+    <string name="box_hide">Suéltala aquí para ocultarla</string>
+    <string name="box_hide_it">OK para ocultar %1$s</string>
+    <string name="hidden_note">OK la devuelve a la caja de apps</string>
 </resources>
