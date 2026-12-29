@@ -41,6 +41,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -100,16 +103,22 @@ data class Art(
     val wide: Boolean get() = image != null && image.width >= 480 && image.width >= image.height * 1.3f
 }
 
-/** Fondo a pantalla completa. Una imagen vertical o pequeña se ve entera sobre ella misma desenfocada. */
+/** Fondo a pantalla completa. Una imagen vertical o pequeña se ve entera sobre ella misma desenfocada, que es la que se mueve con [zoom]. */
 @Composable
-fun Backdrop(art: Art, modifier: Modifier = Modifier) {
+fun Backdrop(art: Art, modifier: Modifier = Modifier, zoom: () -> Float = { 1f }) {
+    val closer = Modifier.fillMaxSize().graphicsLayer {
+        scaleX = zoom()
+        scaleY = scaleX
+        // Hacia la derecha, donde no está el título.
+        transformOrigin = TransformOrigin(0.68f, 0.45f)
+    }
     val image = art.image
-    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(darken(art.tint, 0.72f), darken(art.tint, 0.4f))))) {
+    Box(modifier.fillMaxSize().clipToBounds().background(Brush.linearGradient(listOf(darken(art.tint, 0.72f), darken(art.tint, 0.4f))))) {
         if (image == null) return@Box
-        if (art.wide) Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (art.wide) Image(image, null, contentScale = ContentScale.Crop, modifier = closer)
         else {
             art.soft?.let {
-                Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Image(it, null, contentScale = ContentScale.Crop, modifier = closer)
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
             }
             val ratio = image.width.toFloat() / image.height

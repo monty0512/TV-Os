@@ -47,7 +47,7 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Organizar apps | Mantener OK toma la app, las flechas la mueven y OK la suelta. Primera fila = barra del Inicio; última = ocultas. Sin menú ni estrellas |
 | Panel sobre otra app | Ventana `TYPE_ACCESSIBILITY_OVERLAY` del servicio: no se abre ninguna actividad, la app no pasa a segundo plano |
 | Accesibilidad | Solo escucha cambios de ventana para saber qué app está abierta; ya no puede leer la pantalla ni hacer gestos |
-| Vídeo en los sugeridos | Pendiente: la app anota al arrancar cuántas recomendaciones traen `preview_video_uri` |
+| Vídeo en los sugeridos | Comprobado en la TV: ninguna app de streaming publica `preview_video_uri`. Desde la v1.5.1, imágenes con movimiento (`MovingBackdrop`): uno de cada dos cuadros, solo en el Inicio, y se apaga si en los primeros 5 s no llega a 24 cuadros/s |
 
 ## Decisiones de la v1.3.0 (reemplazan a las de arriba)
 | Tema | Decisión |

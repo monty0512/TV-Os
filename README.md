@@ -12,6 +12,8 @@ Launcher inmersivo al estilo Apple TV para televisores Android TV (objetivo inic
 - Kit ADB (diagnóstico, instalación, memoria): [`tools/adb-kit/`](tools/adb-kit/README.md)
 
 ## Estado
+**v1.5.1:** la imagen de los sugeridos se acerca despacio y pasa a la siguiente fundiéndose; se apaga sola si la TV no puede.
+
 **v1.5.0:** la TV completa por sí sola, sin la app del móvil. Personas y 19 temas con editor en la TV, fotos por QR o USB, organizar las apps manteniendo OK, Ajustes en una pantalla y panel encima de cualquier app sin salir de ella.
 
 **v1.3.0 (sin probar aún en una TV):** Inicio a pantalla completa con menú lateral, Buscar, Control y Ajustes nuevos. El TV ya no tiene perfiles propios: usa el nombre, la foto, las favoritas y el tema de la última persona que abrió TV Deck en su móvil.

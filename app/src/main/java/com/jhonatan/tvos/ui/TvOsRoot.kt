@@ -7,8 +7,6 @@ import android.content.IntentFilter
 import android.util.Log
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,7 +53,8 @@ import com.jhonatan.tvos.system.Volume
 import com.jhonatan.tvos.ui.apps.AppsScreen
 import com.jhonatan.tvos.ui.apps.SearchScreen
 import com.jhonatan.tvos.ui.deck.Art
-import com.jhonatan.tvos.ui.deck.Backdrop
+import com.jhonatan.tvos.ui.deck.Motion
+import com.jhonatan.tvos.ui.deck.MovingBackdrop
 import com.jhonatan.tvos.ui.deck.DeckFrame
 import com.jhonatan.tvos.ui.deck.Section
 import com.jhonatan.tvos.ui.deck.StatusPill
@@ -115,6 +114,7 @@ fun TvOsRoot(
     val store = remember { ProfileStore(context.applicationContext) }
     val repo = remember { AppRepository(context.applicationContext) }
     val content = remember { TvContentRepository(context.applicationContext) }
+    val motion = remember { Motion() }
     val reduced = remember { Perf.reducedEffects(context) }
     val scope = rememberCoroutineScope()
 
@@ -403,7 +403,7 @@ fun TvOsRoot(
                 else {
                     val photo = profileBackground?.takeIf { current != Screen.HOME }?.let { Art(it, tint) }
                     val behind = photo ?: art
-                    if (reduced) Backdrop(behind) else Crossfade(behind, animationSpec = tween(350), label = "fondo") { Backdrop(it) }
+                    MovingBackdrop(behind, run = current == Screen.HOME && !controlCenterOpen && !overlay && moving == null, motion)
                     val scrim = when (current) {
                         Screen.HOME -> 0f
                         Screen.SCENES -> 0.63f

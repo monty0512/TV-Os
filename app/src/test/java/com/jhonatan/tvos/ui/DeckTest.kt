@@ -35,6 +35,8 @@ import com.jhonatan.tvos.ui.apps.SearchScreen
 import com.jhonatan.tvos.ui.controlcenter.ControlCenter
 import com.jhonatan.tvos.ui.deck.Art
 import com.jhonatan.tvos.ui.deck.Backdrop
+import com.jhonatan.tvos.ui.deck.Motion
+import com.jhonatan.tvos.ui.deck.MovingBackdrop
 import com.jhonatan.tvos.ui.deck.StatusPill
 import com.jhonatan.tvos.ui.deck.ThemeBackdrop
 import com.jhonatan.tvos.ui.deck.DeckFrame
@@ -720,6 +722,50 @@ class DeckTest {
         shot("16-foto")
         press(OK)
         assertEquals("cerrar", calls.last())
+    }
+
+    @Test fun sugeridosConMovimiento() {
+        var shown by mutableStateOf(Art(picture(1280, 720), Color.Gray))
+        var run by mutableStateOf(true)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Box(Modifier.fillMaxSize()) { MovingBackdrop(shown, run) } }
+        fun pixels() = rule.activity.window.decorView.let { v ->
+            val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            rule.runOnIdle { v.draw(android.graphics.Canvas(b)) }
+            IntArray(b.width) { x -> b.getPixel(x, b.height / 2) }.toList()
+        }
+        rule.mainClock.advanceTimeBy(100)
+        val start = pixels()
+        rule.mainClock.advanceTimeBy(6_000)
+        val later = pixels()
+        assertTrue("la imagen se acerca", start != later)
+        shot("17-acercada")
+        run = false
+        rule.mainClock.advanceTimeBy(100)
+        val still = pixels()
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals("con el panel abierto se queda quieta", still, pixels())
+        run = true
+        shown = Art(picture(1000, 560), Color.Gray)
+        rule.mainClock.advanceTimeBy(300)
+        shot("17-fundido")
+        rule.mainClock.advanceTimeBy(1_000)
+        // Termina y deja de gastar cuadros.
+        rule.mainClock.advanceTimeBy(12_000)
+        val end = pixels()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(end, pixels())
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+    }
+
+    @Test fun elMovimientoSeApagaSiLaTvNoPuede() {
+        val fast = Motion()
+        repeat(400) { fast.frame(16.7f) }
+        assertTrue(fast.allowed)
+        val slow = Motion()
+        repeat(200) { slow.frame(60f) }
+        assertFalse(slow.allowed)
     }
 
     @Test fun temasQueSeLeen() {

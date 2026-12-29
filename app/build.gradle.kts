@@ -14,8 +14,8 @@ android {
         applicationId = "com.jhonatan.tvos"
         minSdk = 29 // Android 10: MiTV-MOOQ0
         targetSdk = 34
-        versionCode = 25
-        versionName = "1.5.0"
+        versionCode = 26
+        versionName = "1.5.1"
         resourceConfigurations += listOf("es", "en")
     }
 
@@ -82,6 +82,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "2g"
+                it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
                 // Cada clase en su proceso: los perfiles guardados no pasan de una prueba a otra.
                 it.setForkEvery(1)
                 // Robolectric baja Android de aquí; se puede cambiar con -Probolectric.repo=…
