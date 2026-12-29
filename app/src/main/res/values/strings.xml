@@ -76,7 +76,7 @@
     <string name="cc_power_off">Turn off TV</string>
     <string name="cc_power_unavailable">Turning off is not enabled: run install again from the PC (it enables the TV-Os accessibility service).</string>
     <string name="cc_hint">Hold ≡, SET or Back to close</string>
-    <string name="a11y_description">TV-Os uses this service only to turn off the screen (timer and Turn off button) and to open the Control Center (hold ≡ or press SET) from any app. It does not read screen content.</string>
+    <string name="a11y_description">TV-Os uses this service only to turn off the screen (timer and Turn off button) and to open the Control Center (hold ≡ or press SET) from any app. It also keeps the link with the phones you pair with TV Deck active. It does not read screen content.</string>
     <string name="cc_free_of">%1$d of %2$d MB free</string>
     <string name="cc_free_of_freed">%1$d of %2$d MB free · +%3$d MB</string>
     <string name="cc_settings">TV settings</string>
@@ -123,4 +123,13 @@
     <string name="weather_cancel">Cancel</string>
     <string name="weather_searching">Searching…</string>
     <string name="weather_not_found">City not found</string>
+    <string name="link_open">Link phone</string>
+    <string name="link_title">Link your phone with TV Deck</string>
+    <string name="link_steps">Connect the phone to the same Wi-Fi, open TV Deck and scan the QR code or type this number:</string>
+    <string name="link_address">TV address: %1$s</string>
+    <string name="link_count">Linked phones: %1$d</string>
+    <string name="link_forget_all">Unlink all</string>
+    <string name="link_waiting">Waiting for the phone…</string>
+    <string name="link_preparing">Preparing the code… If it takes long, check the Wi-Fi</string>
+    <string name="link_done">%1$s is linked</string>
 </resources>

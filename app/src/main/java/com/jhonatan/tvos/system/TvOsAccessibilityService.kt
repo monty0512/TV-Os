@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.jhonatan.tvos.BuildConfig
 import com.jhonatan.tvos.MainActivity
+import com.jhonatan.tvos.link.TvDeckLink
 
 /**
  * Servicio de accesibilidad mínimo:
@@ -22,6 +23,7 @@ class TvOsAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         Log.i(TAG, "accesibilidad conectada")
+        TvDeckLink.start(this)
     }
 
     override fun onDestroy() {

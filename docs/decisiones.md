@@ -128,3 +128,16 @@ Diseño de muestra aprobado (10 pantallas): https://claude.ai/artifact/CbV4gxiAQ
 | Dispositivo | Kalley `R4G` (`R4_GTV`), Android 14, Realtek rtd2851m 32 bits, 2 GB RAM (~480 MB libres). Detalle en `tools/adb-kit/kalley/README.md` |
 | Liberar memoria | No funciona con otras apps en Android 14 (`killBackgroundProcesses` solo afecta a la propia app) |
 | Estado | Diagnóstico hecho; instalación sin verificar |
+
+## Enlace con la app TV Deck del móvil
+| Tema | Decisión |
+|---|---|
+| Transporte | HTTPS propio en el puerto 8791 (8792 y 8793 de respaldo), anunciado como `_tvdeck._tcp`. Certificado creado en la TV; el móvil guarda su huella al vincular |
+| Vincular | Apariencia › Vincular celular: QR (incluye la huella) o código de 6 cifras, válido 5 minutos, un solo uso y anulado a los 5 fallos |
+| Límite del código escrito | Sin QR, el móvil confía en la huella que ve la primera vez: alguien dentro de la misma Wi-Fi podría suplantar la TV justo en ese momento. Con QR no |
+| Claves | Una por móvil; la TV solo guarda su SHA-256. Máximo 12 móviles |
+| Cuándo escucha | Solo con algún móvil vinculado o con la pantalla de vincular abierta |
+| Dónde vive | En el proceso del servicio de accesibilidad, que Android mantiene activo; por eso puede abrir apps sin otro servicio en primer plano |
+| Qué no puede dar | Título, minuto ni pausa en vivo: exigen acceso a notificaciones, bloqueado en Android 10 con poca RAM. Solo si suena algo |
+| Continuar viendo | Es de toda la TV, no de cada persona |
+| Pruebas | `./gradlew :app:testMitvDebugUnitTest`: el servidor HTTPS real con una TV simulada. Sin probar aún en una TV |

@@ -46,6 +46,7 @@ import com.jhonatan.tvos.perf.Perf
 import com.jhonatan.tvos.ui.controlcenter.ControlCenter
 import com.jhonatan.tvos.ui.edit.EditScreen
 import com.jhonatan.tvos.ui.home.HomeScreen
+import com.jhonatan.tvos.ui.link.LinkPhoneScreen
 import com.jhonatan.tvos.ui.onboarding.OnboardingScreen
 import com.jhonatan.tvos.ui.profiles.ProfilesScreen
 import com.jhonatan.tvos.ui.settings.AppearanceScreen
@@ -57,7 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class Screen { ONBOARDING, PROFILES, HOME, EDIT, APPEARANCE, PHONE_WALLPAPER }
+private enum class Screen { ONBOARDING, PROFILES, HOME, EDIT, APPEARANCE, PHONE_WALLPAPER, LINK_PHONE }
 
 private const val LOG_TAG = "TvOs"
 private const val MAX_ROW_ITEMS = 10
@@ -223,7 +224,7 @@ fun TvOsRoot(
     BackHandler(enabled = current == Screen.HOME || current == Screen.ONBOARDING) { /* Un launcher no se cierra con Atrás. */ }
     BackHandler(enabled = current == Screen.PROFILES) { screen = Screen.HOME }
     BackHandler(enabled = current == Screen.APPEARANCE) { screen = Screen.HOME }
-    BackHandler(enabled = current == Screen.PHONE_WALLPAPER) { screen = Screen.APPEARANCE }
+    BackHandler(enabled = current == Screen.PHONE_WALLPAPER || current == Screen.LINK_PHONE) { screen = Screen.APPEARANCE }
     BackHandler(enabled = current == Screen.EDIT) { screen = editReturn }
     BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
 
@@ -342,9 +343,12 @@ fun TvOsRoot(
                         photoKind = PhotoKind.AVATAR
                         screen = Screen.PHONE_WALLPAPER
                     },
+                    onLinkPhone = { screen = Screen.LINK_PHONE },
                     onWeatherChanged = { weatherKey++ },
                     onBack = { screen = Screen.HOME },
                 )
+
+                Screen.LINK_PHONE -> LinkPhoneScreen(onBack = { screen = Screen.APPEARANCE })
 
                 Screen.PHONE_WALLPAPER -> {
                     val profile = state.active

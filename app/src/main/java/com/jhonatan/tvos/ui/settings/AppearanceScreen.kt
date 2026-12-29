@@ -55,6 +55,7 @@ fun AppearanceScreen(
     onReorder: () -> Unit,
     onPhoneWallpaper: () -> Unit,
     onPhoneAvatar: () -> Unit,
+    onLinkPhone: () -> Unit,
     onWeatherChanged: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -152,6 +153,7 @@ fun AppearanceScreen(
             TvButton(text = stringResource(R.string.reorder_apps), onClick = onReorder)
             TvButton(text = stringResource(R.string.wp_open), onClick = onPhoneWallpaper)
             TvButton(text = stringResource(R.string.av_open), onClick = onPhoneAvatar)
+            TvButton(text = stringResource(R.string.link_open), onClick = onLinkPhone)
             TvButton(text = stringResource(R.string.back), onClick = onBack)
         }
 

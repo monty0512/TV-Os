@@ -75,7 +75,7 @@
     <string name="cc_power_off">Apagar TV</string>
     <string name="cc_power_unavailable">El apagado no está activado: vuelve a ejecutar install desde el PC (activa el servicio de accesibilidad de TV-Os).</string>
     <string name="cc_hint">Mantén ≡, SET o Atrás para cerrar</string>
-    <string name="a11y_description">TV-Os usa este servicio solo para apagar la pantalla (temporizador y botón Apagar) y para abrir el Centro de control (mantener ≡ o pulsar SET) desde cualquier app. No lee el contenido de la pantalla.</string>
+    <string name="a11y_description">TV-Os usa este servicio solo para apagar la pantalla (temporizador y botón Apagar) y para abrir el Centro de control (mantener ≡ o pulsar SET) desde cualquier app. También mantiene activo el enlace con los celulares que vincules a TV Deck. No lee el contenido de la pantalla.</string>
     <string name="cc_free_of">%1$d de %2$d MB libres</string>
     <string name="cc_free_of_freed">%1$d de %2$d MB libres · +%3$d MB</string>
     <string name="cc_settings">Ajustes de la TV</string>
@@ -122,4 +122,13 @@
     <string name="weather_cancel">Cancelar</string>
     <string name="weather_searching">Buscando…</string>
     <string name="weather_not_found">No se encontró la ciudad</string>
+    <string name="link_open">Vincular celular</string>
+    <string name="link_title">Vincula tu celular con TV Deck</string>
+    <string name="link_steps">Conecta el celular a la misma red Wi-Fi, abre TV Deck y escanea el código QR o escribe este número:</string>
+    <string name="link_address">Dirección de la TV: %1$s</string>
+    <string name="link_count">Celulares vinculados: %1$d</string>
+    <string name="link_forget_all">Desvincular todos</string>
+    <string name="link_waiting">Esperando el celular…</string>
+    <string name="link_preparing">Preparando el código… Si tarda, revisa la Wi-Fi</string>
+    <string name="link_done">%1$s quedó vinculado</string>
 </resources>
