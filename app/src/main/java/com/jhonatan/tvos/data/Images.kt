@@ -17,11 +17,14 @@ import java.net.URL
 
 /**
  * Cargador de imágenes mínimo (sin librerías): content://, android.resource://, file:// y http(s).
- * Decodifica a 16 bits y al tamaño justo; guarda pocas imágenes para no gastar RAM en el MiTV.
+ * Decodifica a 16 bits y al tamaño justo; guarda hasta 9 MB (dos fondos o muchas miniaturas) para no gastar RAM en el MiTV.
  */
 object Images {
     private const val MAX_BYTES = 6 * 1024 * 1024
-    private val cache = LruCache<String, ImageBitmap>(5)
+    private const val MAX_CACHE_KB = 9 * 1024
+    private val cache = object : LruCache<String, ImageBitmap>(MAX_CACHE_KB) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height / 512 // 2 bytes por píxel
+    }
     private val failed = java.util.Collections.synchronizedSet(HashSet<String>())
 
     suspend fun load(context: Context, uri: String, maxWidth: Int, maxHeight: Int): ImageBitmap? {
@@ -87,6 +90,8 @@ object Images {
     private fun sampleSize(w: Int, h: Int, maxW: Int, maxH: Int): Int {
         var size = 1
         while (w / (size * 2) >= maxW && h / (size * 2) >= maxH) size *= 2
+        // Una carátula vertical cumple lo anterior con muchos más píxeles de los que se ven.
+        while ((w / size).toLong() * (h / size) > maxW.toLong() * maxH * 5 / 2) size *= 2
         return size
     }
 }

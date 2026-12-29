@@ -39,7 +39,7 @@ import com.jhonatan.tvos.data.TvApp
 import com.jhonatan.tvos.ui.components.AppTile
 import com.jhonatan.tvos.ui.components.TvButton
 import com.jhonatan.tvos.ui.deck.SidePadding
-import com.jhonatan.tvos.ui.home.tileSize
+import com.jhonatan.tvos.ui.home.columns
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 
@@ -60,7 +60,7 @@ fun EditScreen(
     onDone: () -> Unit,
 ) {
     val t = LocalTv.current
-    val size = tileSize(density)
+    val columns = columns(density)
     val firstPkg = initialSelected ?: visible.firstOrNull()?.packageName
     var selected by remember { mutableStateOf(firstPkg) }
     var grabbed by remember { mutableStateOf(initialSelected != null) }
@@ -125,17 +125,18 @@ fun EditScreen(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(size.columns),
+            columns = GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(start = SidePadding, end = SidePadding, top = 14.dp, bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(15.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             items(visible, key = { it.packageName }) { app ->
                 val isSelected = app.packageName == selected
                 Box(contentAlignment = Alignment.TopCenter) { AppTile(
                     app = app,
-                    size = size.icon,
+                    width = null,
                     grabbed = isSelected && grabbed,
                     onFocused = { if (!grabbed) selected = app.packageName },
                     onClick = {
@@ -151,8 +152,8 @@ fun EditScreen(
                         val delta = when (native.keyCode) {
                             NativeKeyEvent.KEYCODE_DPAD_LEFT -> -1
                             NativeKeyEvent.KEYCODE_DPAD_RIGHT -> 1
-                            NativeKeyEvent.KEYCODE_DPAD_UP -> -size.columns
-                            NativeKeyEvent.KEYCODE_DPAD_DOWN -> size.columns
+                            NativeKeyEvent.KEYCODE_DPAD_UP -> -columns
+                            NativeKeyEvent.KEYCODE_DPAD_DOWN -> columns
                             else -> 0
                         }
                         if (delta != 0 && grabbed && isSelected) {

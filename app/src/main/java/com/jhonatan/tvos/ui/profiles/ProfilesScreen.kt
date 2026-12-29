@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.ProfilesState
+import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.ProfileAvatar
 import com.jhonatan.tvos.ui.components.ProfileColorPicker
 import com.jhonatan.tvos.ui.components.TvButton
@@ -61,11 +62,11 @@ fun ProfilesScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().background(t.bg),
+        Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterVertically),
     ) {
-        TvText(stringResource(R.string.who_watching), 32.sp, weight = FontWeight.SemiBold)
+        TvText(stringResource(R.string.who_watching), 34.sp, weight = FontWeight.ExtraBold)
 
         Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.Top) {
             state.profiles.forEach { p ->
@@ -74,14 +75,14 @@ fun ProfilesScreen(
                     modifier = if (p.id == state.active?.id) Modifier.focusRequester(activeFocus) else Modifier,
                     onClick = { onPick(p.id) },
                     onLongClick = { if (state.profiles.size > 1) pendingDelete = p.id },
-                ) { ProfileAvatar(p, 112.dp, fallback) }
+                ) { ProfileAvatar(p, 130.dp, fallback) }
             }
             if (state.profiles.size < MAX_PROFILES) {
                 ProfileChoice(label = stringResource(R.string.add_profile), onClick = { adding = true }) {
                     Box(
-                        Modifier.size(112.dp).border(2.dp, t.fgMuted, CircleShape),
+                        Modifier.size(130.dp).background(t.fg.copy(alpha = 0.12f), CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { TvText("+", 44.sp, color = t.fgMuted) }
+                    ) { Glyph(R.drawable.ic_plus, 48.dp, t.fg) }
                 }
             }
         }
@@ -119,7 +120,7 @@ private fun ProfileChoice(
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
-        if (focused) 1.12f else 1f,
+        if (focused) 1.09f else 1f,
         tween(if (LocalReducedEffects.current) 90 else 160),
         label = "avatar",
     )
@@ -130,7 +131,7 @@ private fun ProfileChoice(
                     scaleX = scale
                     scaleY = scale
                 }
-                .then(if (focused) Modifier.border(t.borderWidth + 1.dp, t.fg, CircleShape) else Modifier)
+                .then(if (focused) Modifier.border(t.borderWidth, t.focusBorder, CircleShape) else Modifier)
                 .remoteClickable(onClick = onClick, onLongClick = onLongClick, onFocus = { focused = it }),
         ) { avatar() }
         TvText(label, 18.sp, weight = if (focused) FontWeight.SemiBold else FontWeight.Normal, color = if (focused) t.fg else t.fgMuted)

@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
@@ -60,15 +61,15 @@ class AppTest {
             store.completeOnboarding()
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Uno").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Uno").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             rule.onNodeWithContentDescription("Uno").assertIsFocused()
-            press(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT)
+            press(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)
             rule.onNodeWithContentDescription("Escenas").assertIsFocused()
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { rule.onAllNodesWithText("Noche").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
-            press(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { runBlocking { store.state.first() }.active?.settings?.activeScene != null }
         }
         assertEquals(1, runBlocking { store.state.first() }.profiles.size)

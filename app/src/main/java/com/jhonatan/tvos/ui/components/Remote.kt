@@ -1,8 +1,10 @@
 package com.jhonatan.tvos.ui.components
 
 import android.view.KeyEvent as NativeKeyEvent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,14 +92,14 @@ fun Modifier.remoteClickable(
         }
 }
 
-/** Marca de selección de Phone Deck: borde del color de acento, separado del elemento. Se dibuja por fuera sin mover nada. */
-fun Modifier.focusRing(focused: Boolean, radius: Dp): Modifier = composed {
+/** Marca de selección: borde blanco (casi negro en el tema claro). Se dibuja por fuera sin mover nada. */
+fun Modifier.focusRing(focused: Boolean, radius: Dp, gap: Dp = 3.dp): Modifier = composed {
     val t = LocalTv.current
     if (!focused) return@composed this
     drawWithContent {
         drawContent()
         val stroke = t.borderWidth.toPx()
-        val out = 3.dp.toPx() + stroke / 2
+        val out = gap.toPx() + stroke / 2
         drawRoundRect(
             color = t.focusBorder,
             topLeft = Offset(-out, -out),
@@ -105,6 +107,19 @@ fun Modifier.focusRing(focused: Boolean, radius: Dp): Modifier = composed {
             cornerRadius = CornerRadius(radius.toPx() + out),
             style = Stroke(stroke),
         )
+    }
+}
+
+/** Al mover el foco deja aire alrededor: se ve el nombre de debajo y se intuye lo que sigue. */
+@OptIn(ExperimentalFoundationApi::class)
+class Margin(private val px: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val end = offset + size
+        return when {
+            offset < px -> offset - px
+            end > containerSize - px -> end - containerSize + px
+            else -> 0f
+        }
     }
 }
 
@@ -120,12 +135,12 @@ fun TvButton(
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     val bg = when {
-        selected -> t.accent
+        selected -> t.fg
         focused -> t.tileFocused
         else -> t.tile
     }
     val fg = when {
-        selected -> t.onAccent
+        selected -> t.bg
         focused -> t.tileFocusedFg
         else -> t.fg
     }

@@ -6,9 +6,17 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -17,11 +25,11 @@ data class TvApp(
     val packageName: String,
     val label: String,
     /**
-     * Icono real como cuadrado lleno; la esquina la redondea quien lo pinta.
+     * Imagen 16:9 que publica la app para la TV o, si no tiene, su icono sobre su color.
      * null mientras TV-Os está en segundo plano: se libera para dejar memoria a la app abierta.
      */
-    val icon: ImageBitmap?,
-    /** Color dominante del icono: fondo de la tarjeta grande cuando no hay imagen. */
+    val banner: ImageBitmap?,
+    /** Color dominante: fondo del Inicio cuando no hay imagen. */
     val color: Color,
     /** La app se declara de vídeo. */
     val video: Boolean = false,
@@ -51,16 +59,45 @@ class AppRepository(private val context: Context) {
 
     private fun build(ri: ResolveInfo): TvApp {
         val info = ri.activityInfo
-        val icon = info.loadIcon(pm)
-        val square = AppIcons.square(icon, ICON_PX)
+        val published = (info.loadBanner(pm) ?: info.applicationInfo.loadBanner(pm))?.let { onBlack(it) }
+        val square = if (published == null) AppIcons.square(info.loadIcon(pm), BANNER_H) else null
+        val color = dominantColor(published ?: square!!)
         return TvApp(
             packageName = info.packageName,
             label = ri.loadLabel(pm).toString(),
-            // 16 bits por píxel: la mitad de memoria; los iconos ya son opacos.
-            icon = (square.copy(Bitmap.Config.RGB_565, false) ?: square).asImageBitmap(),
-            color = dominantColor(square),
+            banner = (published ?: iconBanner(square!!, color)).asImageBitmap(),
+            color = color,
             video = info.applicationInfo.category == ApplicationInfo.CATEGORY_VIDEO,
         )
+    }
+
+    /** 16 bits por píxel: la mitad de memoria. Las partes transparentes quedan en negro. */
+    private fun onBlack(banner: Drawable) = Bitmap.createBitmap(BANNER_W, BANNER_H, Bitmap.Config.RGB_565).also {
+        banner.setBounds(0, 0, BANNER_W, BANNER_H)
+        banner.draw(Canvas(it))
+    }
+
+    /** App sin imagen de TV: si el borde del icono es de un solo color, se extiende; si no, el icono va sobre su color oscurecido. */
+    private fun iconBanner(icon: Bitmap, color: Color): Bitmap {
+        val last = icon.width - 1
+        val edge = (0..last step 6).flatMap { listOf(icon.getPixel(0, it), icon.getPixel(last, it)) }
+        fun near(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) < 24 }
+        val plain = edge.all { near(it, edge[0]) }
+        val out = Bitmap.createBitmap(BANNER_W, BANNER_H, Bitmap.Config.RGB_565)
+        val canvas = Canvas(out)
+        canvas.drawColor(if (plain) edge[0] else darken(color, 0.55f).toArgb())
+        val side = if (plain) BANNER_H else BANNER_H * 2 / 3
+        val left = (BANNER_W - side) / 2
+        val top = (BANNER_H - side) / 2
+        val box = RectF(left.toFloat(), top.toFloat(), left + side.toFloat(), top + side.toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (plain) canvas.drawBitmap(icon, null, box, paint) else {
+            paint.shader = BitmapShader(icon, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(Matrix().apply { setRectToRect(RectF(0f, 0f, icon.width.toFloat(), icon.height.toFloat()), box, Matrix.ScaleToFit.FILL) })
+            }
+            canvas.drawRoundRect(box, side * 0.23f, side * 0.23f, paint)
+        }
+        return out
     }
 
     /** Media de los píxeles ponderada por saturación y brillo, para evitar fondos grises. */
@@ -98,8 +135,8 @@ class AppRepository(private val context: Context) {
             return TECHNICAL.any(app.packageName::startsWith) || RAW_NAME.matches(label) || label.startsWith("Disclaimer C")
         }
 
-        /** 84 dp a 1080p, el tamaño más grande de Apariencia. */
-        private const val ICON_PX = 168
+        private const val BANNER_W = 320
+        private const val BANNER_H = 180
     }
 }
 

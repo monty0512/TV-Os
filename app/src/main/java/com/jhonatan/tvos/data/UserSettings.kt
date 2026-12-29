@@ -44,7 +44,8 @@ val DefaultScenes = mapOf(
 data class UserSettings(
     val theme: ThemeMode = ThemeMode.DARK,
     val accent: Int = 0,
-    val density: Density = Density.COMPACT,
+    /** Apps por fila. Hasta la 1.2 era el tamaño de los iconos ("density"): aquel valor no se hereda. */
+    val density: Density = Density.MEDIUM,
     val largeText: Boolean = false,
     val highContrast: Boolean = false,
     /** Orden de las apps (nombres de paquete); la primera fila son las favoritas. Las que no estén aquí van al final. */
@@ -59,7 +60,7 @@ data class UserSettings(
     fun toJson(): JSONObject = JSONObject()
         .put("theme", theme.name)
         .put("accent", accent)
-        .put("density", density.name)
+        .put("columns", density.name)
         .put("largeText", largeText)
         .put("highContrast", highContrast)
         .put("order", JSONArray(order))
@@ -78,7 +79,7 @@ data class UserSettings(
             return UserSettings(
                 theme = o.optString("theme").toEnum(ThemeMode.DARK),
                 accent = o.optInt("accent", 0),
-                density = o.optString("density").toEnum(Density.COMPACT),
+                density = o.optString("columns").toEnum(Density.MEDIUM),
                 largeText = o.optBoolean("largeText", false),
                 highContrast = o.optBoolean("highContrast", false),
                 order = o.optJSONArray("order").toStringList(),

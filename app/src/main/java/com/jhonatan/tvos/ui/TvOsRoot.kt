@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.util.Log
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,9 +54,12 @@ import com.jhonatan.tvos.system.Inputs
 import com.jhonatan.tvos.system.TvInput
 import com.jhonatan.tvos.system.Volume
 import com.jhonatan.tvos.ui.apps.AppsScreen
-import com.jhonatan.tvos.ui.deck.DeckCard
+import com.jhonatan.tvos.ui.apps.SearchScreen
+import com.jhonatan.tvos.ui.deck.Art
+import com.jhonatan.tvos.ui.deck.Backdrop
 import com.jhonatan.tvos.ui.deck.DeckFrame
 import com.jhonatan.tvos.ui.deck.Section
+import com.jhonatan.tvos.ui.deck.StatusPill
 import com.jhonatan.tvos.ui.home.FAVORITES
 import com.jhonatan.tvos.ui.home.Hero
 import com.jhonatan.tvos.ui.home.HomeScreen
@@ -62,7 +67,7 @@ import com.jhonatan.tvos.ui.scenes.ScenesScreen
 import com.jhonatan.tvos.ui.link.LinkPhoneScreen
 import com.jhonatan.tvos.ui.onboarding.OnboardingScreen
 import com.jhonatan.tvos.ui.profiles.ProfilesScreen
-import com.jhonatan.tvos.ui.settings.AppearanceScreen
+import com.jhonatan.tvos.ui.settings.SettingsScreen
 import com.jhonatan.tvos.ui.wallpaper.PhoneWallpaperScreen
 import com.jhonatan.tvos.ui.theme.LocalReducedEffects
 import com.jhonatan.tvos.ui.theme.LocalTv
@@ -71,10 +76,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-private enum class Screen { ONBOARDING, PROFILES, HOME, APPS, SCENES, EDIT, APPEARANCE, PHONE_WALLPAPER, LINK_PHONE }
+private enum class Screen { ONBOARDING, PROFILES, HOME, APPS, SCENES, SEARCH, EDIT, APPEARANCE, PHONE_WALLPAPER, LINK_PHONE }
 
 private const val LOG_TAG = "TvOs"
 private const val MAX_ROW_ITEMS = 10
+private val NoArt = Art(null, Color(0xFF39415A))
 
 @Composable
 fun TvOsRoot(
@@ -100,7 +106,6 @@ fun TvOsRoot(
     var screen by rememberSaveable { mutableStateOf<Screen?>(null) }
     var controlCenterOpen by rememberSaveable { mutableStateOf(false) }
     var editReturn by rememberSaveable { mutableStateOf(Screen.HOME) }
-    var linkReturn by rememberSaveable { mutableStateOf(Screen.HOME) }
     var editInitial by rememberSaveable { mutableStateOf<String?>(null) }
     var photoKind by rememberSaveable { mutableStateOf(PhotoKind.BACKGROUND) }
     var hour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
@@ -108,7 +113,12 @@ fun TvOsRoot(
     var watchNext by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
     var weather by remember { mutableStateOf<WeatherNow?>(null) }
     var weatherKey by remember { mutableIntStateOf(0) }
-    var searchEvents by remember { mutableIntStateOf(0) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    /** Paso del Inicio: false = favoritas, true = fila "Continuar viendo". */
+    var homeRow by rememberSaveable { mutableStateOf(false) }
+    var artItem by remember { mutableStateOf<ShelfItem?>(null) }
+    var art by remember { mutableStateOf(NoArt) }
+    var artKey by remember { mutableIntStateOf(0) }
     var inputs by remember { mutableStateOf<List<TvInput>>(emptyList()) }
     val phones by TvDeckLink.phones.collectAsState()
     var welcome by remember { mutableStateOf<Profile?>(null) }
@@ -138,6 +148,7 @@ fun TvOsRoot(
                 val s = latestState ?: return
                 if (s.onboarded && s.profiles.size > 1) {
                     controlCenterOpen = false
+                    menuOpen = false
                     screen = Screen.PROFILES
                 }
             }
@@ -154,12 +165,16 @@ fun TvOsRoot(
         allApps = if (isForeground || !reduced) loaded else loaded.withoutIcons()
         loading = false
     }
-    // Equipo low-RAM: los iconos se sueltan solo cuando Android pide memoria con TV-Os en
+    // Equipo low-RAM: las imágenes se sueltan solo cuando Android pide memoria con TV-Os en
     // segundo plano (no en cada cambio de app: recargarlos al volver retrasaba abrir la siguiente).
     // Se recargan al volver al Inicio; mientras tanto se ve el color de cada app.
     LaunchedEffect(trimEvents) {
         if (trimEvents > 0) Images.clear()
-        if (trimEvents > 0 && reduced && !isForeground) allApps = allApps.withoutIcons()
+        if (trimEvents > 0 && reduced && !isForeground) {
+            allApps = allApps.withoutIcons()
+            art = art.copy(image = null)
+            profileBackground = null
+        }
     }
     // Contenido de las apps (Top Shelf y "Continuar viendo"): se relee cada vez que se vuelve al Inicio.
     LaunchedEffect(foreground, reloadKey) {
@@ -176,7 +191,10 @@ fun TvOsRoot(
         }
     }
     LaunchedEffect(foreground) {
-        if (foreground && allApps.any { it.icon == null }) reloadKey++
+        if (foreground && allApps.any { it.banner == null }) {
+            reloadKey++
+            artKey++
+        }
     }
     // Hora para el tema automático.
     LaunchedEffect(Unit) {
@@ -200,12 +218,15 @@ fun TvOsRoot(
     LaunchedEffect(homeEvents) {
         if (homeEvents > 0 && screen != Screen.ONBOARDING && state.onboarded) {
             controlCenterOpen = false
+            menuOpen = false
+            homeRow = false
             screen = Screen.HOME
         }
     }
     LaunchedEffect(sectionRequest) {
         if (sectionRequest != null && state.onboarded) {
             controlCenterOpen = false
+            menuOpen = false
             screen = if (sectionRequest.second == "escenas") Screen.SCENES else Screen.APPS
         }
     }
@@ -227,32 +248,35 @@ fun TvOsRoot(
             .sortedBy { orderIndex[it.packageName] ?: Int.MAX_VALUE } // estable: el resto queda alfabético
     }
     val hiddenApps = remember(allApps, settings.hidden) { allApps.filter { it.packageName in settings.hidden } }
-    // Tarjeta grande: lo que quedó a medias; si no hay nada, lo que publican las apps favoritas.
+    // Imagen del Inicio: lo que quedó a medias; si no hay nada, lo que publican las apps favoritas.
     val hero = remember(watchNext, shelfContent, visible) {
         val pending = watchNext.filter { it.packageName !in settings.hidden }.distinctBy { it.packageName to it.title }.take(MAX_ROW_ITEMS)
         if (pending.isNotEmpty()) Hero(pending, watching = true)
         else Hero(visible.take(FAVORITES).mapNotNull { shelfContent[it.packageName]?.firstOrNull() }, watching = false)
     }
-    // Películas: las que se declaran de vídeo o publican programas en la TV.
-    val videoApps = remember(visible, watchNext, shelfContent) {
-        val publishing = shelfContent.keys + watchNext.map { it.packageName }
-        visible.filter { it.video || it.packageName in publishing }
-    }
-
     fun update(transform: (UserSettings) -> UserSettings) {
         scope.launch { store.updateActive(transform) }
     }
 
     // Fondo del perfil activo (enviado desde el móvil).
     val backgroundUri = state.active?.let { Backgrounds.uri(context, PhotoKind.BACKGROUND, it) }
-    LaunchedEffect(backgroundUri) {
+    LaunchedEffect(backgroundUri, artKey) {
         profileBackground = backgroundUri?.let { Images.load(context, it, 1280, 720) }
+    }
+
+    // Imagen de lo que se está mirando. Se espera a que el foco pare: decodificar cada una al pasar frena el movimiento.
+    val tint = artItem?.let { item -> allApps.firstOrNull { it.packageName == item.packageName }?.color } ?: visible.firstOrNull()?.color ?: NoArt.tint
+    LaunchedEffect(artItem, tint, artKey) {
+        val uri = artItem?.imageUri
+        if (uri != null && art.image != null) delay(250)
+        art = Art(uri?.let { Images.load(context, it, 1280, 720) }, tint)
     }
 
     val section = when (current) {
         Screen.HOME -> Section.HOME
         Screen.APPS -> Section.APPS
         Screen.SCENES -> Section.SCENES
+        Screen.SEARCH -> Section.SEARCH
         Screen.APPEARANCE -> Section.SETTINGS
         else -> null
     }
@@ -261,6 +285,12 @@ fun TvOsRoot(
     fun launchApp(app: TvApp) {
         Log.i(LOG_TAG, "launch ${app.packageName}")
         repo.launchIntent(app.packageName)?.let { runCatching { context.startActivity(it) } }
+    }
+
+    fun openProgram(item: ShelfItem) {
+        Log.i(LOG_TAG, "open program ${item.packageName} '${item.title}'")
+        val intent = TvContentRepository.openIntent(item) ?: repo.launchIntent(item.packageName)
+        intent?.let { runCatching { context.startActivity(it) } }
     }
 
     fun edit(app: TvApp) {
@@ -277,12 +307,12 @@ fun TvOsRoot(
     }
 
     BackHandler(enabled = current == Screen.HOME || current == Screen.ONBOARDING) { /* Un launcher no se cierra con Atrás. */ }
+    BackHandler(enabled = current == Screen.HOME && homeRow) { homeRow = false }
     BackHandler(enabled = current == Screen.PROFILES) { screen = Screen.HOME }
-    BackHandler(enabled = current == Screen.APPEARANCE || current == Screen.APPS || current == Screen.SCENES) { screen = Screen.HOME }
+    BackHandler(enabled = current == Screen.APPEARANCE || current == Screen.APPS || current == Screen.SCENES || current == Screen.SEARCH) { screen = Screen.HOME }
     BackHandler(enabled = current == Screen.PHONE_WALLPAPER) { screen = Screen.APPEARANCE }
-    BackHandler(enabled = current == Screen.LINK_PHONE) { screen = linkReturn }
+    BackHandler(enabled = current == Screen.LINK_PHONE) { screen = Screen.APPEARANCE }
     BackHandler(enabled = current == Screen.EDIT) { screen = editReturn }
-    BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
 
     CompositionLocalProvider(
         LocalTv provides tvColors(settings, hour),
@@ -304,6 +334,20 @@ fun TvOsRoot(
                     true
                 },
         ) {
+            // Fondo de todas las secciones: en el Inicio, lo que se está mirando; en las demás, el fondo del perfil si tiene.
+            if (current != Screen.ONBOARDING && current != Screen.EDIT && current != Screen.PHONE_WALLPAPER) {
+                val photo = profileBackground?.takeIf { current != Screen.HOME || art.image == null }?.let { Art(it, tint) }
+                val behind = photo ?: art
+                if (reduced) Backdrop(behind) else Crossfade(behind, animationSpec = tween(350), label = "fondo") { Backdrop(it) }
+                val scrim = when (current) {
+                    Screen.HOME -> 0f
+                    Screen.SCENES -> 0.63f
+                    Screen.APPS, Screen.PROFILES -> 0.75f
+                    else -> 0.8f
+                }
+                val bg = LocalTv.current.bg
+                if (scrim > 0f) Box(Modifier.fillMaxSize().background(bg.copy(alpha = scrim)))
+            }
             when (current) {
                 Screen.ONBOARDING -> OnboardingScreen(
                     state = state,
@@ -334,96 +378,94 @@ fun TvOsRoot(
                     },
                 )
 
-                Screen.HOME, Screen.APPS, Screen.SCENES, Screen.APPEARANCE -> DeckFrame(
+                Screen.HOME, Screen.APPS, Screen.SCENES, Screen.SEARCH, Screen.APPEARANCE -> DeckFrame(
                     section = section ?: Section.HOME,
+                    menuOpen = menuOpen,
+                    covered = menuOpen || controlCenterOpen,
                     profile = state.active,
-                    phoneLinked = phones.isNotEmpty(),
-                    background = profileBackground,
-                    onProfile = { screen = Screen.PROFILES },
+                    apps = visible,
+                    onMenu = { menuOpen = it },
+                    onProfile = {
+                        menuOpen = false
+                        screen = Screen.PROFILES
+                    },
                     onSection = {
+                        menuOpen = false
                         when (it) {
+                            Section.SEARCH -> screen = Screen.SEARCH
                             Section.CONTROL -> controlCenterOpen = true
-                            Section.HOME -> screen = Screen.HOME
+                            Section.HOME -> {
+                                if (current != Screen.HOME) homeRow = false
+                                screen = Screen.HOME
+                            }
                             Section.APPS -> screen = Screen.APPS
                             Section.SCENES -> screen = Screen.SCENES
                             Section.SETTINGS -> screen = Screen.APPEARANCE
                         }
-                        searchEvents = 0
                     },
-                    onSearch = {
-                        searchEvents++
-                        screen = Screen.APPS
-                    },
-                    onLinkPhone = {
-                        linkReturn = current
-                        screen = Screen.LINK_PHONE
+                    onLaunch = {
+                        menuOpen = false
+                        launchApp(it)
                     },
                 ) {
                     when (current) {
                         Screen.APPS -> AppsScreen(
                             apps = visible,
-                            videoApps = videoApps,
                             inputs = inputs,
                             density = settings.density,
-                            searchEvents = searchEvents,
                             onLaunch = ::launchApp,
                             onOpenInput = { Inputs.open(context, it) },
                             onEdit = ::edit,
+                            onUp = {
+                                homeRow = hero.items.isNotEmpty()
+                                screen = Screen.HOME
+                            },
                         )
 
-                        Screen.SCENES -> ScenesScreen(
+                        Screen.SEARCH -> SearchScreen(visible, hero.items, hero.watching, ::launchApp, ::openProgram, onMenu = { menuOpen = true })
+
+                        Screen.SCENES -> ScenesScreen(settings, hour, onScene = { applyScene(it, null) }, onAdjust = ::applyScene)
+
+                        Screen.APPEARANCE -> SettingsScreen(
                             settings = settings,
-                            hour = hour,
-                            inputs = inputs,
-                            onScene = { applyScene(it, null) },
-                            onAdjust = ::applyScene,
-                            onOpenInput = { Inputs.open(context, it) },
+                            phones = phones.size,
+                            onChange = ::update,
+                            onReorder = {
+                                editInitial = null
+                                editReturn = Screen.APPEARANCE
+                                screen = Screen.EDIT
+                            },
+                            onPhoneWallpaper = {
+                                photoKind = PhotoKind.BACKGROUND
+                                screen = Screen.PHONE_WALLPAPER
+                            },
+                            onPhoneAvatar = {
+                                photoKind = PhotoKind.AVATAR
+                                screen = Screen.PHONE_WALLPAPER
+                            },
+                            onLinkPhone = { screen = Screen.LINK_PHONE },
+                            onWeatherChanged = { weatherKey++ },
                         )
-
-                        Screen.APPEARANCE -> DeckCard(Modifier.fillMaxSize()) {
-                            AppearanceScreen(
-                                settings = settings,
-                                onChange = ::update,
-                                onReorder = {
-                                    editInitial = null
-                                    editReturn = Screen.APPEARANCE
-                                    screen = Screen.EDIT
-                                },
-                                onPhoneWallpaper = {
-                                    photoKind = PhotoKind.BACKGROUND
-                                    screen = Screen.PHONE_WALLPAPER
-                                },
-                                onPhoneAvatar = {
-                                    photoKind = PhotoKind.AVATAR
-                                    screen = Screen.PHONE_WALLPAPER
-                                },
-                                onLinkPhone = {
-                                    linkReturn = Screen.APPEARANCE
-                                    screen = Screen.LINK_PHONE
-                                },
-                                onWeatherChanged = { weatherKey++ },
-                            )
-                        }
 
                         else -> HomeScreen(
                             apps = visible,
-                            videoApps = videoApps,
-                            inputs = inputs,
                             hero = hero,
+                            wideArt = art.image == null || art.wide,
                             loading = loading,
                             homeEvents = homeEvents,
-                            profileName = state.active?.name.orEmpty(),
+                            row = homeRow,
+                            onRow = { homeRow = it },
+                            profile = state.active,
                             weather = weather,
+                            onArt = { artItem = it },
                             onLaunch = ::launchApp,
-                            onOpenProgram = { item ->
-                                Log.i(LOG_TAG, "open program ${item.packageName} '${item.title}'")
-                                val intent = TvContentRepository.openIntent(item) ?: repo.launchIntent(item.packageName)
-                                intent?.let { runCatching { context.startActivity(it) } }
-                            },
-                            onOpenInput = { Inputs.open(context, it) },
+                            onOpenProgram = ::openProgram,
                             onEdit = ::edit,
+                            onAllApps = { screen = Screen.APPS },
+                            onProfile = { screen = Screen.PROFILES },
                         )
                     }
+                    if (current != Screen.HOME && current != Screen.APPS) StatusPill(weather, state.active) { screen = Screen.PROFILES }
                 }
 
                 Screen.EDIT -> EditScreen(
@@ -448,7 +490,7 @@ fun TvOsRoot(
                     onDone = { screen = editReturn },
                 )
 
-                Screen.LINK_PHONE -> LinkPhoneScreen(onBack = { screen = linkReturn })
+                Screen.LINK_PHONE -> LinkPhoneScreen(onBack = { screen = Screen.APPEARANCE })
 
                 Screen.PHONE_WALLPAPER -> {
                     val profile = state.active
@@ -482,7 +524,6 @@ fun TvOsRoot(
             if (controlCenterOpen) {
                 ControlCenter(
                     profile = state.active,
-                    weather = weather,
                     onSwitchProfile = {
                         controlCenterOpen = false
                         screen = Screen.PROFILES
@@ -490,6 +531,10 @@ fun TvOsRoot(
                     onClose = { controlCenterOpen = false },
                 )
             }
+
+            // Después del contenido: lo que está encima se cierra primero.
+            BackHandler(enabled = menuOpen) { menuOpen = false }
+            BackHandler(enabled = controlCenterOpen) { controlCenterOpen = false }
 
             WelcomeOverlay(welcome, onDone = { welcome = null })
         }
@@ -502,4 +547,4 @@ private fun initialScreen(s: ProfilesState): Screen = when {
     else -> Screen.HOME
 }
 
-private fun List<TvApp>.withoutIcons() = map { it.copy(icon = null) }
+private fun List<TvApp>.withoutIcons() = map { it.copy(banner = null) }

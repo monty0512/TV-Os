@@ -22,11 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -93,17 +95,21 @@ fun TvTextField(
     onDone: () -> Unit = {},
     pill: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
+    /** ◀ con el campo vacío. */
+    onLeft: (() -> Unit)? = null,
 ) {
     val t = LocalTv.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (pill) 20.dp else 12.dp)
-    val textSize = if (pill) 15.sp else 18.sp
+    val focus = LocalFocusManager.current
+    val shape = RoundedCornerShape(if (pill) 26.dp else 12.dp)
+    val textSize = if (pill) 20.sp else 18.sp
+    val fg = if (pill) Color(0xFF111111) else t.fg
     BasicTextField(
         value = value,
         onValueChange = { onValueChange(it.take(20)) },
         singleLine = true,
-        textStyle = TextStyle(color = t.fg, fontSize = textSize * t.textScale),
+        textStyle = TextStyle(color = fg, fontSize = textSize * t.textScale),
         cursorBrush = SolidColor(t.accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = {
@@ -111,10 +117,16 @@ fun TvTextField(
             onDone()
         }),
         modifier = modifier
-            .then(if (pill) Modifier.height(40.dp).focusRing(focused, 20.dp) else Modifier.width(width))
+            .then(if (pill) Modifier.height(52.dp).focusRing(focused, 26.dp) else Modifier.width(width))
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 val n = event.nativeKeyEvent
+                val down = n.action == NativeKeyEvent.ACTION_DOWN
+                when (n.keyCode) {
+                    NativeKeyEvent.KEYCODE_DPAD_UP -> return@onPreviewKeyEvent true.also { if (down) focus.moveFocus(FocusDirection.Up) }
+                    NativeKeyEvent.KEYCODE_DPAD_DOWN -> return@onPreviewKeyEvent true.also { if (down) focus.moveFocus(FocusDirection.Down) }
+                    NativeKeyEvent.KEYCODE_DPAD_LEFT -> if (value.isEmpty() && onLeft != null) return@onPreviewKeyEvent true.also { if (down) onLeft() }
+                }
                 if (n.action == NativeKeyEvent.ACTION_UP &&
                     (n.keyCode == NativeKeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == NativeKeyEvent.KEYCODE_ENTER)
                 ) {
@@ -124,15 +136,15 @@ fun TvTextField(
                     false
                 }
             }
-            .background(t.tile, shape)
-            .then(if (pill) Modifier.padding(horizontal = 18.dp) else Modifier
+            .background(if (pill) Color.White else t.tile, shape)
+            .then(if (pill) Modifier.padding(horizontal = 20.dp) else Modifier
                 .border(if (focused) t.borderWidth else 1.dp, if (focused) t.focusBorder else t.fgMuted.copy(alpha = 0.4f), shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp)),
         decorationBox = { inner ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 leading?.invoke()
                 Box {
-                    if (value.isEmpty()) TvText(placeholder, textSize, color = t.fgMuted)
+                    if (value.isEmpty()) TvText(placeholder, textSize, color = if (pill) Color(0xFF6B7180) else t.fgMuted)
                     inner()
                 }
             }

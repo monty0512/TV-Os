@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,7 +67,7 @@ fun OnboardingScreen(
     var step by remember { mutableIntStateOf(0) }
     val favorites = remember { mutableStateListOf<String>() }
     var theme by remember { mutableStateOf(state.active?.settings?.theme ?: ThemeMode.DARK) }
-    var density by remember { mutableStateOf(state.active?.settings?.density ?: Density.COMPACT) }
+    var density by remember { mutableStateOf(state.active?.settings?.density ?: Density.MEDIUM) }
 
     Column(
         Modifier
@@ -199,10 +200,10 @@ private fun AppsStep(apps: List<TvApp>, favorites: MutableList<String>, onNext: 
     ) {
         items(apps, key = { it.packageName }) { app ->
             val position = favorites.indexOf(app.packageName)
-            Box(contentAlignment = Alignment.TopCenter) {
+            Box(contentAlignment = Alignment.TopEnd) {
                 AppTile(
                     app = app,
-                    size = 74.dp,
+                    width = null,
                     onClick = {
                         if (position >= 0) favorites.remove(app.packageName) else favorites.add(app.packageName)
                     },
@@ -211,7 +212,7 @@ private fun AppsStep(apps: List<TvApp>, favorites: MutableList<String>, onNext: 
                 if (position >= 0) {
                     Box(
                         Modifier
-                            .padding(start = 66.dp)
+                            .offset(x = 7.dp, y = (-7).dp)
                             .size(26.dp)
                             .background(t.accent, CircleShape)
                             .border(2.dp, t.bg, CircleShape),

@@ -149,7 +149,7 @@ class ProfileStore(private val context: Context) {
         return UserSettings(
             theme = p[Keys.LEGACY_THEME].toEnum(ThemeMode.DARK),
             accent = p[Keys.LEGACY_ACCENT] ?: 0,
-            density = p[Keys.LEGACY_DENSITY].toEnum(Density.COMPACT),
+            density = p[Keys.LEGACY_DENSITY].toEnum(Density.MEDIUM),
             largeText = p[Keys.LEGACY_LARGE_TEXT] ?: false,
             highContrast = p[Keys.LEGACY_HIGH_CONTRAST] ?: false,
             order = p[Keys.LEGACY_ORDER]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList(),

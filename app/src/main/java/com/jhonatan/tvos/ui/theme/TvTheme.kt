@@ -62,7 +62,7 @@ fun tvColors(s: UserSettings, hour: Int): TvColors {
         isDark = dark,
         bg = if (dark) Color(0xFF0F1115) else Color(0xFFEEF0F4),
         fg = fg,
-        fgMuted = if (s.highContrast) fg else if (dark) Color(0xFF959BAB) else Color(0xFF5D6573),
+        fgMuted = if (s.highContrast) fg else if (dark) Color(0xFFAAB0BE) else Color(0xFF5D6573),
         tile = if (dark) Color(0xFF2B2E36) else Color(0xFFE3E7EE),
         card = if (dark) Color(0xFF1A1D24) else Color(0xFFFFFFFF),
         line = if (dark) Color(0xFF2A2E38) else Color(0xFFD8DDE6),
@@ -70,11 +70,18 @@ fun tvColors(s: UserSettings, hour: Int): TvColors {
         tileFocused = if (dark) Color(0xFF3A3F4B) else Color(0xFFD3DAE6),
         tileFocusedFg = fg,
         accent = accent,
-        focusBorder = if (s.highContrast) fg else accent,
+        focusBorder = if (dark) Color.White else Color(0xFF111318),
         borderWidth = if (s.highContrast) 5.dp else 3.dp,
         textScale = if (s.largeText) 1.25f else 1f,
     )
 }
+
+/** Colores para lo que va encima de una imagen: siempre los del tema oscuro. */
+fun TvColors.onPicture(): TvColors = if (isDark) copy(fg = Color.White, tileFocusedFg = Color.White) else copy(
+    isDark = true, bg = Color(0xFF0F1115), fg = Color.White, fgMuted = if (fgMuted == fg) Color.White else Color(0xFFAAB0BE),
+    tile = Color(0xFF2B2E36), card = Color(0xFF1A1D24), line = Color(0xFF2A2E38),
+    tileFocused = Color(0xFF3A3F4B), tileFocusedFg = Color.White, focusBorder = Color.White,
+)
 
 val LocalTv = staticCompositionLocalOf { tvColors(UserSettings(), 12) }
 

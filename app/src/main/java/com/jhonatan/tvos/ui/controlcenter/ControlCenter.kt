@@ -1,13 +1,13 @@
 package com.jhonatan.tvos.ui.controlcenter
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,15 +32,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.Profile
-import com.jhonatan.tvos.data.WeatherNow
-import com.jhonatan.tvos.ui.components.weatherText
 import com.jhonatan.tvos.system.Inputs
 import com.jhonatan.tvos.system.Memory
 import com.jhonatan.tvos.system.Network
@@ -49,29 +51,27 @@ import com.jhonatan.tvos.system.Power
 import com.jhonatan.tvos.system.SleepTimer
 import com.jhonatan.tvos.system.SystemSettings
 import com.jhonatan.tvos.system.Volume
+import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.ProfileAvatar
-import com.jhonatan.tvos.ui.components.TvButton
+import com.jhonatan.tvos.ui.components.TvSlider
 import com.jhonatan.tvos.ui.components.displayName
+import com.jhonatan.tvos.ui.components.focusRing
+import com.jhonatan.tvos.ui.components.rememberVolume
 import com.jhonatan.tvos.ui.components.remoteClickable
+import com.jhonatan.tvos.ui.deck.MenuRow
+import com.jhonatan.tvos.ui.deck.Panel
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 
 /**
- * Pantalla 2 del diseño: panel lateral sobre la pantalla actual.
- * Se abre con el botón ≡ del mando (o la pulsación larga de Inicio, si la TV la envía a TV-Os).
+ * Control: panel lateral sobre la pantalla actual, con volumen, entradas y ajustes rápidos.
+ * Se abre desde el menú, con el botón ≡ del mando o desde cualquier app.
  * El foco queda atrapado dentro del panel; Atrás o ≡ lo cierran.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun ControlCenter(
-    profile: Profile?,
-    weather: WeatherNow?,
-    onSwitchProfile: () -> Unit,
-    onClose: () -> Unit,
-) {
+fun ControlCenter(profile: Profile?, onSwitchProfile: () -> Unit, onClose: () -> Unit) {
     val t = LocalTv.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -81,62 +81,74 @@ fun ControlCenter(
         withFrameNanos { }
         runCatching { first.requestFocus() }
     }
-
     var freeing by remember { mutableStateOf(false) }
     var freedMb by remember { mutableStateOf<Int?>(null) }
-    var sleepMin by remember { mutableIntStateOf(SleepTimer.remainingMinutes(context)) }
-    var showInputs by remember { mutableStateOf(false) }
-    val inputs = remember { Inputs.list(context) }
-    var volume by remember { mutableStateOf(Volume.level(context)) }
     var freeMb by remember { mutableIntStateOf(Memory.availableMb(context)) }
     val totalMb = remember { Memory.totalMb(context) }
+    var sleepMin by remember { mutableIntStateOf(SleepTimer.remainingMinutes(context)) }
     var powerMissing by remember { mutableStateOf(false) }
+    val inputs = remember { Inputs.list(context) }
     val network = remember { Network.kind(context) }
-    val now = remember { Date() }
+    val max = remember { Volume.level(context).second }
+    val volume = rememberVolume()
+    var muted by remember(volume) { mutableStateOf(Volume.isMuted(context)) }
 
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))) {
-        Column(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .padding(24.dp)
-                .width(380.dp)
-                .fillMaxHeight()
-                .background(if (t.isDark) Color(0xFF1C1C1E) else Color(0xFFF2F2F7), RoundedCornerShape(24.dp))
-                .focusProperties { exit = { FocusRequester.Cancel } }
-                .focusGroup()
-                .verticalScroll(rememberScrollState())
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+    Box(Modifier.fillMaxSize().background(Color(0x73000000)).pointerInput(Unit) { detectTapGestures { onClose() } }) {
+        Panel(
+            Modifier.align(Alignment.TopEnd).padding(20.dp).width(400.dp).focusProperties { exit = { FocusRequester.Cancel } }.focusGroup()
+                .pointerInput(Unit) { detectTapGestures { } },
+            alpha = 0.97f,
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                TvText(DateFormat.getTimeInstance(DateFormat.SHORT).format(now), 26.sp, weight = FontWeight.SemiBold)
-                Box(Modifier.weight(1f))
-                TvText(DateFormat.getDateInstance(DateFormat.MEDIUM).format(now), 13.sp, color = t.fgMuted)
-            }
-            if (weather != null) TvText(weatherText(weather), 14.sp, color = t.fgMuted)
-
-            // Perfil
-            Row(
-                Modifier.fillMaxWidth().background(t.tile, RoundedCornerShape(16.dp)).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (profile != null) ProfileAvatar(profile, 40.dp, fallback)
-                TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                TvButton(stringResource(R.string.cc_switch_profile), onClick = onSwitchProfile, modifier = Modifier.focusRequester(first))
-            }
-
-            // Liberar memoria · Temporizador
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CcTile(
-                    title = stringResource(R.string.cc_free_memory),
-                    value = when {
-                        freeing -> stringResource(R.string.cc_freeing)
-                        freedMb != null -> stringResource(R.string.cc_free_of_freed, freeMb, totalMb, freedMb ?: 0)
-                        else -> stringResource(R.string.cc_free_of, freeMb, totalMb)
-                    },
-                    modifier = Modifier.weight(1f),
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+                MenuRow(stringResource(R.string.cc_switch_profile), 46.dp, onSwitchProfile) { fg ->
+                    if (profile != null) ProfileAvatar(profile, 34.dp, fallback)
+                    TvText(profile?.displayName(fallback) ?: fallback, 17.sp, weight = FontWeight.Bold, color = fg, modifier = Modifier.weight(1f))
+                    TvText(stringResource(R.string.cc_switch_profile), 14.sp, color = fg.copy(alpha = 0.75f))
+                }
+                TvSlider(
+                    stringResource(R.string.cc_volume), volume, 0, max, 1,
+                    Modifier.padding(top = 10.dp).fillMaxWidth().height(54.dp).background(t.tile, RoundedCornerShape(14.dp)).focusRequester(first),
+                    onChange = { Volume.setPercent(context, (it * 100 + max / 2) / max) },
+                    // OK en el volumen: silencia.
                     onClick = {
+                        Volume.toggleMute(context)
+                        muted = Volume.isMuted(context)
+                    },
+                ) { Glyph(if (muted) R.drawable.ic_mute else R.drawable.ic_volume, 21.dp, t.fg) }
+                if (inputs.isNotEmpty()) {
+                    TvText(stringResource(R.string.cc_inputs), 13.sp, weight = FontWeight.SemiBold, color = t.fgMuted, modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        inputs.chunked(3).forEach { line ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                line.forEach { input ->
+                                    Wide(R.drawable.ic_tv, input.label, Modifier.weight(1f)) {
+                                        Inputs.open(context, input)
+                                        onClose()
+                                    }
+                                }
+                                repeat(3 - line.size) { Box(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile(R.drawable.ic_clock, stringResource(R.string.cc_sleep), if (sleepMin > 0) stringResource(R.string.cc_sleep_min, sleepMin) else stringResource(R.string.cc_sleep_off), Modifier.weight(1f)) {
+                        // Cicla: no → 15 → 30 → 60 → 90 → no
+                        val next = SleepTimer.OPTIONS_MIN.firstOrNull { it > sleepMin } ?: 0
+                        if (next > 0 && !Power.isAvailable(context)) powerMissing = true else {
+                            SleepTimer.set(context, next)
+                            sleepMin = next
+                        }
+                    }
+                    Tile(
+                        R.drawable.ic_memory, stringResource(R.string.cc_free_memory),
+                        when {
+                            freeing -> stringResource(R.string.cc_freeing)
+                            freedMb != null -> stringResource(R.string.cc_free_of_freed, freeMb, totalMb, freedMb ?: 0)
+                            else -> stringResource(R.string.cc_free_of, freeMb, totalMb)
+                        },
+                        Modifier.weight(1f),
+                    ) {
                         if (!freeing) {
                             freeing = true
                             scope.launch {
@@ -145,129 +157,69 @@ fun ControlCenter(
                                 freeing = false
                             }
                         }
-                    },
-                )
-                CcTile(
-                    title = stringResource(R.string.cc_sleep),
-                    value = if (sleepMin > 0) stringResource(R.string.cc_sleep_min, sleepMin) else stringResource(R.string.cc_sleep_off),
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        // Cicla: no → 15 → 30 → 60 → 90 → no
-                        val options = SleepTimer.OPTIONS_MIN
-                        val next = options.firstOrNull { it > sleepMin } ?: 0
-                        if (next > 0 && !Power.isAvailable(context)) {
-                            powerMissing = true
-                        } else {
-                            SleepTimer.set(context, next)
-                            sleepMin = next
-                        }
-                    },
-                )
-            }
-
-            // Entradas · Wi-Fi · Imagen
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CcTile(
-                    title = stringResource(R.string.cc_inputs),
-                    value = if (inputs.isEmpty()) stringResource(R.string.cc_no_inputs) else "${inputs.size}",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showInputs = !showInputs },
-                )
-                CcTile(
-                    title = stringResource(
-                        when (network) {
-                            NetworkKind.WIFI -> R.string.cc_wifi
-                            NetworkKind.ETHERNET -> R.string.cc_ethernet
-                            NetworkKind.NONE -> R.string.cc_no_network
-                        },
-                    ),
-                    value = "",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
+                    }
+                }
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Tile(
+                        R.drawable.ic_wifi, stringResource(if (network == NetworkKind.ETHERNET) R.string.cc_ethernet else R.string.cc_wifi),
+                        stringResource(if (network == NetworkKind.NONE) R.string.cc_no_network else R.string.cc_connected), Modifier.weight(1f),
+                    ) {
                         SystemSettings.openWifi(context)
                         onClose()
-                    },
-                )
-                CcTile(
-                    title = stringResource(R.string.cc_picture),
-                    value = "",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
+                    }
+                    Tile(R.drawable.ic_photo, stringResource(R.string.cc_picture), stringResource(R.string.cc_settings), Modifier.weight(1f)) {
                         SystemSettings.openPicture(context)
                         onClose()
-                    },
-                )
-            }
-            CcTile(
-                title = stringResource(R.string.cc_settings),
-                value = "",
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    SystemSettings.openSettings(context)
-                    onClose()
-                },
-            )
-            if (showInputs) {
-                inputs.forEach { input ->
-                    TvButton(input.label, onClick = {
-                        Inputs.open(context, input)
-                        onClose()
-                    }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-
-            // Volumen
-            Column(
-                Modifier.fillMaxWidth().background(t.tile, RoundedCornerShape(16.dp)).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val (vol, volMax) = volume
-                Row(Modifier.fillMaxWidth()) {
-                    TvText(stringResource(R.string.cc_volume), 14.sp, color = t.fgMuted, modifier = Modifier.weight(1f))
-                    TvText("$vol / $volMax", 14.sp, weight = FontWeight.SemiBold)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TvButton("−", onClick = {
-                        Volume.step(context, up = false)
-                        volume = Volume.level(context)
-                    })
-                    Box(Modifier.weight(1f).height(8.dp).background(t.fgMuted.copy(alpha = 0.3f), RoundedCornerShape(4.dp))) {
-                        Box(Modifier.fillMaxWidth(vol.toFloat() / volMax).height(8.dp).background(t.fg, RoundedCornerShape(4.dp)))
                     }
-                    TvButton("+", onClick = {
-                        Volume.step(context, up = true)
-                        volume = Volume.level(context)
-                    })
+                }
+                if (powerMissing) TvText(stringResource(R.string.cc_power_unavailable), 13.sp, color = Color(0xFFFF9F0A), maxLines = 3, modifier = Modifier.padding(top = 10.dp))
+                Wide(R.drawable.ic_power, stringResource(R.string.cc_power_off), Modifier.padding(top = 14.dp).fillMaxWidth(), if (t.isDark) Color(0xFFFF8D86) else Color(0xFFC62828)) {
+                    if (!Power.turnOff(context)) powerMissing = true
                 }
             }
-
-            if (powerMissing) {
-                TvText(stringResource(R.string.cc_power_unavailable), 13.sp, color = Color(0xFFFF9F0A), maxLines = 2)
-            }
-            TvButton(stringResource(R.string.cc_power_off), modifier = Modifier.fillMaxWidth(), onClick = {
-                if (!Power.turnOff(context)) powerMissing = true
-            })
-            TvText(stringResource(R.string.cc_hint), 12.sp, color = t.fgMuted)
         }
     }
 }
 
+/** Botón que se rellena al recibir el foco. */
 @Composable
-private fun CcTile(title: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun Wide(@DrawableRes icon: Int, text: String, modifier: Modifier, color: Color = LocalTv.current.fg, height: Dp = 42.dp, onClick: () -> Unit) {
     val t = LocalTv.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(16.dp)
+    val fg = if (focused) t.card else color
+    Row(
+        modifier
+            .height(height)
+            .background(if (focused) t.fg else t.tile, RoundedCornerShape(13.dp))
+            .semantics { contentDescription = text }
+            .remoteClickable(onClick = onClick, onFocus = { focused = it })
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(icon, 18.dp, fg)
+        TvText(text, 15.sp, weight = FontWeight.SemiBold, color = fg)
+    }
+}
+
+@Composable
+private fun Tile(@DrawableRes icon: Int, title: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    val t = LocalTv.current
+    var focused by remember { mutableStateOf(false) }
     Column(
         modifier
-            .height(84.dp)
-            .background(if (focused) t.tileFocused else t.tile, shape)
-            .then(if (focused) Modifier.border(t.borderWidth, t.focusBorder, shape) else Modifier)
+            .height(78.dp)
+            .focusRing(focused, 14.dp, gap = 0.dp)
+            .background(t.tile, RoundedCornerShape(14.dp))
+            .semantics { contentDescription = title }
             .remoteClickable(onClick = onClick, onFocus = { focused = it })
-            .padding(12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        val fg = if (focused) t.tileFocusedFg else t.fg
-        TvText(title, 14.sp, weight = FontWeight.SemiBold, color = fg, maxLines = 2)
-        if (value.isNotEmpty()) TvText(value, 13.sp, color = fg)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(icon, 19.dp, t.fg)
+            TvText(title, 14.5.sp, weight = FontWeight.SemiBold)
+        }
+        TvText(value, 13.sp, color = t.fgMuted)
     }
 }

@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ActivityScenario
@@ -55,9 +56,13 @@ class PointerTest {
         val pointer = TvPointer(Robolectric.buildService(TvOsAccessibilityService::class.java).get())
         ActivityScenario.launch(MainActivity::class.java).use {
             fun bounds(name: String) = rule.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInWindow
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Inicio").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Cambiar perfil").fetchSemanticsNodes().isNotEmpty() }
             rule.waitForIdle()
             rule.runOnUiThread { assertTrue("TV-Os recibe el puntero", MainActivity.onTop() != null) }
+            // El menú se abre al llevar el puntero al borde izquierdo.
+            rule.runOnUiThread { pointer.goTo(ComposeRect(4f, 500f, 8f, 504f)) }
+            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Escenas").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitForIdle()
             val at = bounds("Escenas")
             rule.runOnUiThread { assertTrue(pointer.goTo(at)) }
             rule.waitForIdle()

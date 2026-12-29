@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,7 +38,6 @@ import com.jhonatan.tvos.link.LinkAccess
 import com.jhonatan.tvos.link.TvDeckLink
 import com.jhonatan.tvos.system.Qr
 import com.jhonatan.tvos.ui.components.TvButton
-import com.jhonatan.tvos.ui.deck.SidePadding
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
 import kotlinx.coroutines.Dispatchers
@@ -78,42 +80,34 @@ fun LinkPhoneScreen(onBack: () -> Unit) {
         runCatching { backFocus.requestFocus() }
     }
 
-    Row(
-        Modifier.fillMaxSize().background(t.bg).padding(horizontal = SidePadding * 1.5f, vertical = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TvText(stringResource(R.string.link_title), 34.sp, weight = FontWeight.Bold, maxLines = 2)
-            TvText(stringResource(R.string.link_steps), 17.sp, color = t.fgMuted, maxLines = 4)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.offset(110.dp, 138.dp).size(250.dp).background(Color.White, RoundedCornerShape(18.dp)).padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) { qr?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) } }
+        Column(Modifier.padding(start = 420.dp, top = 118.dp).width(480.dp)) {
+            TvText(stringResource(R.string.link_title), 30.sp, weight = FontWeight.ExtraBold)
+            TvText(stringResource(R.string.link_steps), 17.sp, maxLines = 4, modifier = Modifier.padding(top = 12.dp))
             offer?.let {
-                TvText("${it.code.take(3)} ${it.code.drop(3)}", 40.sp, weight = FontWeight.Bold)
-                TvText(stringResource(R.string.link_address, it.address), 15.sp, color = t.fgMuted)
+                TvText("${it.code.take(3)} ${it.code.drop(3)}", 50.sp, weight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
+                TvText(stringResource(R.string.link_address, it.address), 14.sp, color = t.fgMuted, modifier = Modifier.padding(top = 4.dp))
             }
-            if (phones.isNotEmpty()) TvText(stringResource(R.string.link_count, phones.size), 15.sp, color = t.fgMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val phone = linked
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(9.dp).background(if (phone != null) Color(0xFF30D158) else Color(0xFFFFB340), CircleShape))
+                TvText(
+                    when {
+                        phone != null -> stringResource(R.string.link_done, phone.name)
+                        offer == null -> stringResource(R.string.link_preparing)
+                        else -> stringResource(R.string.link_waiting)
+                    },
+                    15.sp, weight = if (phone != null) FontWeight.SemiBold else FontWeight.Normal, color = if (phone != null) t.fg else t.fgMuted,
+                )
+            }
+            Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvButton(stringResource(R.string.back), onClick = onBack, modifier = Modifier.focusRequester(backFocus))
                 if (phones.isNotEmpty()) TvButton(stringResource(R.string.link_forget_all), onClick = { TvDeckLink.forgetAll(context) })
             }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier.size(260.dp).background(Color.White, RoundedCornerShape(20.dp)).padding(14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                qr?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
-            }
-            val phone = linked
-            TvText(
-                text = when {
-                    phone != null -> stringResource(R.string.link_done, phone.name)
-                    offer == null -> stringResource(R.string.link_preparing)
-                    else -> stringResource(R.string.link_waiting)
-                },
-                size = 16.sp,
-                weight = if (phone != null) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (phone != null) Color(0xFF30D158) else t.fgMuted,
-            )
         }
     }
 }

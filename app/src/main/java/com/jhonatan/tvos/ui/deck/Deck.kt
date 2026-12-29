@@ -1,39 +1,56 @@
 package com.jhonatan.tvos.ui.deck
 
+import android.text.format.DateFormat
+import android.view.KeyEvent as NativeKeyEvent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +61,12 @@ import androidx.compose.ui.unit.sp
 import com.jhonatan.tvos.R
 import com.jhonatan.tvos.data.Profile
 import com.jhonatan.tvos.data.SceneId
+import com.jhonatan.tvos.data.Sky
+import com.jhonatan.tvos.data.TvApp
+import com.jhonatan.tvos.data.Weather
+import com.jhonatan.tvos.data.WeatherNow
+import com.jhonatan.tvos.data.darken
+import com.jhonatan.tvos.ui.components.AppFace
 import com.jhonatan.tvos.ui.components.Glyph
 import com.jhonatan.tvos.ui.components.ProfileAvatar
 import com.jhonatan.tvos.ui.components.displayName
@@ -51,18 +74,21 @@ import com.jhonatan.tvos.ui.components.focusRing
 import com.jhonatan.tvos.ui.components.remoteClickable
 import com.jhonatan.tvos.ui.theme.LocalTv
 import com.jhonatan.tvos.ui.theme.TvText
+import kotlinx.coroutines.delay
+import java.util.Date
 
 /** Margen lateral de todas las pantallas (deja libre el borde que algunas TV recortan). */
-val SidePadding = 40.dp
-val DeckGap = 14.dp
-private val CardRadius = 22.dp
+val SidePadding = 48.dp
+private val PanelRadius = 26.dp
+private const val MENU_APPS = 4
 
-/** Secciones de abajo, en el orden en que rodean a la activa. */
+/** Secciones, en el orden del menú lateral. */
 enum class Section(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    CONTROL(R.string.section_control, R.drawable.ic_control),
+    SEARCH(R.string.section_search, R.drawable.ic_search),
     HOME(R.string.section_home, R.drawable.ic_home),
     APPS(R.string.section_apps, R.drawable.ic_apps),
     SCENES(R.string.section_scenes, R.drawable.ic_bolt),
+    CONTROL(R.string.section_control, R.drawable.ic_control),
     SETTINGS(R.string.section_settings, R.drawable.ic_settings),
 }
 
@@ -73,112 +99,229 @@ fun SceneId.label() = when (this) {
     SceneId.NIGHT -> R.string.scene_night
 }
 
-/** Marco común, como el de Phone Deck: barra superior, contenido y secciones abajo. */
+/** Imagen de fondo del momento y el color de su app, para cuando no hay imagen o no llena la pantalla. */
+data class Art(val image: ImageBitmap?, val tint: Color) {
+    /** Ancha y con detalle suficiente para ocupar toda la pantalla sin recortar lo importante. */
+    val wide: Boolean get() = image != null && image.width >= 480 && image.width >= image.height * 1.3f
+}
+
+/** Fondo a pantalla completa. Una imagen vertical o pequeña se ve entera sobre el color de la app. */
+@Composable
+fun Backdrop(art: Art, modifier: Modifier = Modifier) {
+    val image = art.image
+    Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(darken(art.tint, 0.72f), darken(art.tint, 0.4f))))) {
+        if (image == null) return@Box
+        if (art.wide) Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else {
+            val ratio = image.width.toFloat() / image.height
+            val size = if (ratio < 1) Modifier.height(330.dp) else Modifier.width(300.dp)
+            Image(image, null, contentScale = ContentScale.Crop, modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 224.dp).then(size).aspectRatio(ratio).clip(RoundedCornerShape(16.dp)))
+        }
+    }
+}
+
+/**
+ * Marco de las secciones: el contenido y el menú lateral, que se abre con ◀ desde el borde
+ * o llevando el puntero al borde izquierdo.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DeckFrame(
     section: Section,
+    menuOpen: Boolean,
+    /** Hay algo encima (el menú o Control): al cerrarse, el foco vuelve a donde estaba. */
+    covered: Boolean,
     profile: Profile?,
-    phoneLinked: Boolean,
-    background: ImageBitmap?,
+    apps: List<TvApp>,
+    onMenu: (Boolean) -> Unit,
     onProfile: () -> Unit,
     onSection: (Section) -> Unit,
-    onSearch: () -> Unit,
-    onLinkPhone: () -> Unit,
+    onLaunch: (TvApp) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val t = LocalTv.current
-    Box(Modifier.fillMaxSize().background(t.bg)) {
-        if (background != null) {
-            Image(background, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(t.bg.copy(alpha = 0.62f)))
-        }
-        Column(
-            Modifier.fillMaxSize().padding(start = SidePadding, end = SidePadding, top = 18.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TopBar(section, profile, phoneLinked, onProfile, onSearch, onLinkPhone)
-            Box(Modifier.fillMaxWidth().weight(1f), content = content)
-            Dock(section, onSection)
-        }
+    val focus = LocalFocusManager.current
+    val inside = remember { FocusRequester() }
+    var wasCovered by remember { mutableStateOf(false) }
+    LaunchedEffect(covered) {
+        if (covered) runCatching { inside.saveFocusedChild() }
+        else if (wasCovered) runCatching { inside.restoreFocusedChild() }
+        wasCovered = covered
     }
-}
-
-@Composable
-private fun TopBar(section: Section, profile: Profile?, phoneLinked: Boolean, onProfile: () -> Unit, onSearch: () -> Unit, onLinkPhone: () -> Unit) {
-    val t = LocalTv.current
-    val fallback = stringResource(R.string.profile_default)
-    Box(Modifier.fillMaxWidth().height(36.dp)) {
-        Pressable(onProfile, stringResource(R.string.who_watching), 10.dp, Modifier.align(Alignment.CenterStart)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (profile != null) ProfileAvatar(profile, 32.dp, fallback, shape = RoundedCornerShape(9.dp))
-                TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.Medium)
-                profile?.settings?.activeScene?.let { TvText("· " + stringResource(it.label()), 16.sp, color = t.fgMuted) }
-                Box(Modifier)
-            }
-        }
-        TvText(stringResource(section.label), 19.sp, weight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-        Row(
-            Modifier.align(Alignment.CenterEnd),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Pressable(onLinkPhone, stringResource(R.string.link_open), 8.dp) {
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).background(if (phoneLinked) Color(0xFF3ECF8E) else t.fgMuted, CircleShape))
-                    TvText(stringResource(if (phoneLinked) R.string.phone_linked else R.string.link_open), 15.sp, color = t.fgMuted)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onKeyEvent { event ->
+                    val n = event.nativeKeyEvent
+                    if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_LEFT || n.action != NativeKeyEvent.ACTION_DOWN) return@onKeyEvent false
+                    // Al mantener ◀ se llega al borde pero no se abre el menú sin querer.
+                    if (!focus.moveFocus(FocusDirection.Left) && n.repeatCount == 0) onMenu(true)
+                    true
                 }
-            }
-            Pressable(onSearch, stringResource(R.string.apps_search), 8.dp) { Glyph(R.drawable.ic_search, 20.dp, t.fgMuted) }
-        }
+                .focusRequester(inside)
+                .focusGroup(),
+            content = content,
+        )
+        if (menuOpen) SideMenu(section, profile, apps, onMenu, onProfile, onSection, onLaunch)
+        else Box(
+            Modifier.width(14.dp).fillMaxHeight().pointerInput(Unit) {
+                awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) onMenu(true) }
+            },
+        )
     }
 }
 
-/** Secciones: la activa al centro en su cápsula. Al recibir el foco, las demás enseñan su nombre. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Dock(active: Section, onSection: (Section) -> Unit) {
-    val all = Section.entries
-    val i = all.indexOf(active)
-    val around = { offset: Int -> all[(i + offset + all.size) % all.size] }
-    val center = remember { FocusRequester() }
-    Row(
-        // Al bajar desde el contenido, el foco llega siempre a la sección activa. El puntero va directo a la que señala.
-        Modifier.fillMaxWidth().height(40.dp).focusProperties { enter = { if (it == FocusDirection.Down) center else FocusRequester.Default } }.focusGroup(),
-        verticalAlignment = Alignment.CenterVertically,
+private fun SideMenu(
+    section: Section,
+    profile: Profile?,
+    apps: List<TvApp>,
+    onMenu: (Boolean) -> Unit,
+    onProfile: () -> Unit,
+    onSection: (Section) -> Unit,
+    onLaunch: (TvApp) -> Unit,
+) {
+    val t = LocalTv.current
+    val fallback = stringResource(R.string.profile_default)
+    val current = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { current.requestFocus() }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.6f to Color.Transparent))
+            .pointerInput(Unit) { detectTapGestures { onMenu(false) } },
     ) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-            DockItem(around(-2), false, onSection)
-            DockItem(around(-1), false, onSection)
-        }
-        Box(Modifier.padding(horizontal = 18.dp)) { DockItem(active, true, onSection, Modifier.focusRequester(center)) }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            DockItem(around(1), false, onSection)
-            DockItem(around(2), false, onSection)
+        Column(
+            Modifier
+                .padding(20.dp)
+                .width(250.dp)
+                .fillMaxHeight()
+                .background(t.card, RoundedCornerShape(PanelRadius))
+                .border(1.dp, t.line, RoundedCornerShape(PanelRadius))
+                .onPreviewKeyEvent { event ->
+                    val n = event.nativeKeyEvent
+                    if (n.keyCode != NativeKeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent false
+                    if (n.action == NativeKeyEvent.ACTION_DOWN) onMenu(false)
+                    true
+                }
+                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusGroup()
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+        ) {
+            MenuRow(stringResource(R.string.cc_switch_profile), 44.dp, onProfile) { fg ->
+                if (profile != null) ProfileAvatar(profile, 32.dp, fallback)
+                TvText(profile?.displayName(fallback) ?: fallback, 16.sp, weight = FontWeight.Bold, color = fg, modifier = Modifier.weight(1f))
+                TvText(clock(), 14.sp, color = fg.copy(alpha = 0.75f))
+            }
+            Box(Modifier.height(8.dp))
+            Section.entries.forEach { s ->
+                val name = stringResource(s.label)
+                MenuRow(name, 40.dp, { onSection(s) }, if (s == section) Modifier.focusRequester(current) else Modifier, s == section) { fg ->
+                    Glyph(s.icon, 21.dp, fg)
+                    TvText(name, 15.5.sp, weight = FontWeight.SemiBold, color = fg)
+                }
+            }
+            if (apps.isNotEmpty()) TvText(
+                stringResource(R.string.menu_apps), 13.sp, weight = FontWeight.SemiBold, color = t.fgMuted,
+                modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+            )
+            apps.take(MENU_APPS).forEach { app ->
+                MenuRow(app.label, 36.dp, { onLaunch(app) }) { fg ->
+                    AppFace(app, Modifier.size(36.dp, 20.dp).clip(RoundedCornerShape(5.dp)))
+                    TvText(app.label, 15.sp, weight = FontWeight.Medium, color = fg)
+                }
+            }
         }
     }
 }
 
+/** Fila que se rellena al recibir el foco. */
 @Composable
-private fun DockItem(section: Section, active: Boolean, onSection: (Section) -> Unit, modifier: Modifier = Modifier) {
+fun MenuRow(
+    description: String,
+    height: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    current: Boolean = false,
+    onFocused: () -> Unit = {},
+    content: @Composable androidx.compose.foundation.layout.RowScope.(Color) -> Unit,
+) {
     val t = LocalTv.current
-    val name = stringResource(section.label)
     var focused by remember { mutableStateOf(false) }
-    val color = if (active) t.accent else if (focused) t.fg else t.fgMuted
     Row(
         modifier
-            .height(40.dp)
-            .focusRing(focused, 20.dp)
-            .background(if (active) t.accent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(20.dp))
-            .semantics { contentDescription = name }
-            .remoteClickable(onClick = { onSection(section) }, onFocus = { focused = it })
-            .padding(horizontal = if (active) 20.dp else 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+            .fillMaxWidth()
+            .height(height)
+            .background(if (focused) t.fg else if (current) t.tile else Color.Transparent, RoundedCornerShape(13.dp))
+            .semantics { contentDescription = description }
+            .remoteClickable(onClick = onClick, onFocus = {
+                focused = it
+                if (it) onFocused()
+            })
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Glyph(section.icon, 22.dp, color)
-        if (active || focused) TvText(name, 16.sp, weight = FontWeight.SemiBold, color = color)
+    ) { content(if (focused) t.card else t.fg) }
+}
+
+/** Hora, que se actualiza al cambiar el minuto. */
+@Composable
+fun clock(): String {
+    val context = LocalContext.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000 - now % 60_000)
+        }
+    }
+    return DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", Date(now)).toString()
+}
+
+/** Clima, hora y perfil, arriba a la derecha. OK cambia de perfil. */
+@Composable
+fun BoxScope.StatusPill(weather: WeatherNow?, profile: Profile?, onProfile: () -> Unit) {
+    val t = LocalTv.current
+    val fallback = stringResource(R.string.profile_default)
+    Pressable(onProfile, stringResource(R.string.cc_switch_profile), 20.dp, Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 40.dp)) {
+        Row(
+            Modifier.height(40.dp).background(t.card.copy(alpha = 0.76f), RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (weather != null) Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(weather.icon(), 18.dp, t.fg)
+                TvText("${weather.tempC}°", 15.sp, weight = FontWeight.SemiBold)
+            }
+            TvText(clock(), 15.sp, weight = FontWeight.SemiBold)
+            if (profile != null) ProfileAvatar(profile, 30.dp, fallback)
+        }
     }
 }
+
+@DrawableRes
+private fun WeatherNow.icon(): Int = when (Weather.sky(code)) {
+    Sky.CLEAR -> {
+        // Con la hora de la ciudad, que puede no ser la de la TV.
+        val offset = utcOffsetSeconds ?: (java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000)
+        val minute = Math.floorMod(System.currentTimeMillis() / 1000 + offset, 86_400L).toInt() / 60
+        if (minute in sunrise until sunset) R.drawable.ic_sun else R.drawable.ic_moon
+    }
+    Sky.CLOUDY -> R.drawable.ic_cloud
+    Sky.FOG -> R.drawable.ic_fog
+    Sky.RAIN -> R.drawable.ic_rain
+    Sky.SNOW -> R.drawable.ic_snow
+    Sky.STORM -> R.drawable.ic_storm
+}
+
+/** Título grande de una sección. */
+@Composable
+fun BoxScope.SectionTitle(text: String) = TvText(text, 30.sp, weight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.TopStart).padding(start = SidePadding, top = 34.dp))
 
 /** Zona que se puede elegir y que solo se marca al recibir el foco. */
 @Composable
@@ -186,34 +329,17 @@ fun Pressable(onClick: () -> Unit, description: String, radius: Dp, modifier: Mo
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier
-            .focusRing(focused, radius)
+            .focusRing(focused, radius, gap = 0.dp)
             .semantics { contentDescription = description }
             .remoteClickable(onClick = onClick, onFocus = { focused = it }),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
-/** Tarjeta de Phone Deck. */
+/** Panel translúcido. Sin desenfoque: en una TV con poca memoria costaría fluidez. */
 @Composable
-fun DeckCard(modifier: Modifier = Modifier, focused: Boolean = false, clip: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+fun Panel(modifier: Modifier = Modifier, alpha: Float = 0.92f, content: @Composable BoxScope.() -> Unit) {
     val t = LocalTv.current
-    val shape = RoundedCornerShape(CardRadius)
-    Box(
-        modifier
-            .focusRing(focused, CardRadius)
-            .then(if (clip) Modifier.clip(shape) else Modifier)
-            .background(t.card.copy(alpha = 0.94f), shape)
-            .border(1.dp, t.line, shape),
-        content = content,
-    )
-}
-
-/** Título pequeño de una tarjeta, con su icono. */
-@Composable
-fun CardTitle(@DrawableRes icon: Int, text: String) {
-    val t = LocalTv.current
-    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(icon, 19.dp, t.fgMuted)
-        TvText(text, 15.sp, color = t.fgMuted)
-    }
+    val shape = RoundedCornerShape(PanelRadius)
+    Box(modifier.background(t.card.copy(alpha = alpha), shape).border(1.dp, t.line, shape), content = content)
 }
