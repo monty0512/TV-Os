@@ -91,7 +91,10 @@ class OverlayTest {
     }
 
     @Test fun mantenerElVolumenCorreALaPrimera() {
-        val hold = com.jhonatan.tvos.system.VolumeHold(service, android.os.Handler(Looper.getMainLooper()))
+        var late = false // el registro viene retrasado
+        val pending = mutableListOf<String>()
+        lateinit var hold: com.jhonatan.tvos.system.VolumeHold
+        hold = com.jhonatan.tvos.system.VolumeHold(service, android.os.Handler(Looper.getMainLooper())) { if (late) pending += it else hold.onLine(it) }
         val audio = service.getSystemService(android.media.AudioManager::class.java)
         fun level() = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
         // Líneas como las del MiTV.
@@ -123,6 +126,18 @@ class OverlayTest {
         idle(1_000)
         assertEquals("si la TV repite, no se duplica", now, level())
         assertTrue(hold.works)
+        // Se pierde la línea de soltar: para con otra tecla, con otro toque o en el tope.
+        fun stopped(why: String) = level().let { idle(1_000); assertEquals(why, it, level()) }
+        fun lost() { audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); key(24, true); idle(600); assertTrue("corre", level() > 2) }
+        lost(); key(20, true); stopped("otra tecla lo para")
+        lost(); key(24, true); key(24, false); stopped("otro toque lo para")
+        lost(); idle(5_000)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); stopped("el tope lo para")
+        // El registro se retrasa mientras se mantiene: no da pasos a ciegas, y al ponerse al día ya sabe que se soltó.
+        lost(); late = true; idle(100)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 2, 0); stopped("retrasado, espera")
+        assertEquals(1, pending.size)
+        late = false; key(24, false); hold.onLine(pending.single()); stopped("ya se había soltado")
     }
 
     @Test fun losAvisosDelSistemaNoCuentanComoApp() {

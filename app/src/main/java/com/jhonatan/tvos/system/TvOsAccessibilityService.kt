@@ -53,6 +53,7 @@ class TvOsAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(homeLongPress)
         handler.removeCallbacks(listenAgain)
         hold.stop()
+        volumeThread.quitSafely()
         level?.let(contentResolver::unregisterContentObserver)
         panel.close()
         if (instance === this) instance = null
@@ -120,7 +121,9 @@ class TvOsAccessibilityService : AccessibilityService() {
         }
     }
 
-    private val hold by lazy { VolumeHold(this, handler) }
+    /** Hilo aparte: el volumen debe parar al soltar aunque la pantalla esté ocupada. */
+    private val volumeThread by lazy { android.os.HandlerThread("volumen-pasos", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() } }
+    private val hold by lazy { VolumeHold(this, android.os.Handler(volumeThread.looper)) }
 
     /** El nivel de volumen, si se está vigilando. */
     private var level: ContentObserver? = null
