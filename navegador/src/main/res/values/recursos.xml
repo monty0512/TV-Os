@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Navegador</string>
+    <style name="Tema" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">#0F1115</item>
+        <item name="android:colorAccent">#5B8CFF</item>
+        <item name="android:colorPrimary">#1A1D24</item>
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

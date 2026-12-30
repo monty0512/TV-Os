@@ -12,3 +12,6 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+
+# Compilador de Kotlin
+.kotlin/

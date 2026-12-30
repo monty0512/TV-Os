@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "TV-Os"
 include(":app")
+include(":navegador")
