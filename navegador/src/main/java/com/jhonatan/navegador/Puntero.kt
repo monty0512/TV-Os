@@ -203,17 +203,21 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
 
     fun pulsar() {
         val w = web() ?: return
-        val t = SystemClock.uptimeMillis()
-        tocar(w, t, t, MotionEvent.ACTION_DOWN)
-        w.postDelayed({ if (web() === w) tocar(w, t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP) }, 60)
+        // Sin un movimiento previo, el WebView puede perder el primer toque de una página recién cargada.
+        hover()
+        w.postDelayed({
+            if (web() !== w) return@postDelayed
+            val t = SystemClock.uptimeMillis()
+            tocar(w, t, t, MotionEvent.ACTION_DOWN)
+            w.postDelayed({ if (web() === w) tocar(w, t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP) }, 60)
+        }, 40)
         pantalla.postDelayed({ if (web() === w && dx == 0 && dy == 0) descansar() }, 500)
     }
 
     private fun tocar(w: WebView, ini: Long, ahora: Long, accion: Int) {
         val e = MotionEvent.obtain(ini, ahora, accion, x, y, 0)
         e.source = InputDevice.SOURCE_TOUCHSCREEN
-        val si = w.dispatchTouchEvent(e)
-        android.util.Log.d(TAG, "NAVT $accion $x,$y $si w=${width} vis=${w.visibility} at=${w.isAttachedToWindow}")
+        w.dispatchTouchEvent(e)
         w.postInvalidateOnAnimation() // Con la página quieta, el WebView espera al siguiente cuadro para entregar el toque.
         e.recycle()
     }

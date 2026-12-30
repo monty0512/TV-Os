@@ -178,6 +178,7 @@ class NavegadorActivity : Activity(), Avisos {
             if (Datos.pestanas.size >= Datos.MAX_PESTANAS) Datos.cerrar(Datos.pestanas.first())
             actual = Pestana(System.currentTimeMillis(), url, Direcciones.corta(url)).also { Datos.pestanas += it }
         }
+        recargar = false // Recargar ahora cancelaría la dirección nueva.
         actual!!.url = url
         Datos.pestanaActual = actual!!.id
         Datos.guardarPestanas()
@@ -191,6 +192,7 @@ class NavegadorActivity : Activity(), Avisos {
             actual = t
             Datos.pestanaActual = t.id
             val p = crear()
+            recargar = false
             if (!restaurar(p, t)) p.abrir(t.url)
         }
         verPagina()

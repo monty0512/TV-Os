@@ -78,15 +78,20 @@
     }, true);
   });
 
+  // Los controles propios del video se quedan con la pulsación y la página no la recibe: se quitan mientras tanto.
+  var prestado = null;
+  function devolver() { if (prestado) { prestado.controls = true; prestado = null; } }
+  document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) devolver(); });
+
   // Pantalla completa exige una pulsación real: la app pulsa y aquí se aprovecha, sin que la página la vea.
   ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click'].forEach(function (n) {
     window.addEventListener(n, function (e) {
-      console.log("NAVEV "+n+" "+(armado-Date.now()));if (Date.now() < armado) {
+      if (Date.now() < armado) {
         e.stopImmediatePropagation();
         if (n !== 'click') return;
         e.preventDefault();
         armado = 0;
-        if (video && video.requestFullscreen) video.requestFullscreen().catch(function (e) { console.log("NAVFS "+e); });
+        if (video && video.requestFullscreen) video.requestFullscreen().catch(devolver);
       } else if (n === 'click') {
         var a = e.target && e.target.closest && e.target.closest('a[href]');
         enviar({ t: 'clic', href: a ? a.href : '' });
@@ -156,9 +161,12 @@
     else if (m.t === 'saltar') {
       if (video) { video.currentTime = Math.max(0, Math.min((video.duration || 1e9) - 0.5, video.currentTime + m.s)); estado(true); }
     } else if (m.t === 'armar') {
+      if (!video || !video.requestFullscreen) return;
       armado = Date.now() + 3000;
+      if (video.controls) { prestado = video; video.controls = false; }
+      setTimeout(function () { if (!document.fullscreenElement) devolver(); }, 3200);
       // Si el usuario acaba de pulsar en la página puede bastar con pedirlo.
-      if (video && video.requestFullscreen) video.requestFullscreen().then(function () { armado = 0; }).catch(function (e) { console.log('NAVFS0 ' + e); });
+      video.requestFullscreen().then(function () { armado = 0; }).catch(function () {});
     }
   }
   // En un WebView antiguo el puente es un objeto de Java y no admite propiedades.

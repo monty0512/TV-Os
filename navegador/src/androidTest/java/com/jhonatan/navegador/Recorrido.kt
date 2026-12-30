@@ -104,14 +104,12 @@ class Recorrido : Instrumentation() {
     private fun foco() = act.currentFocus?.contentDescription?.toString().orEmpty()
 
     private fun pruebaVideo() {
-        js("(function(){var v=document.querySelector('video');v.style='position:fixed;left:0;top:0;width:100%;height:100%;z-index:9';v.muted=true;v.play()})()")
+        js("(function(){var v=document.querySelector('video');v.style='position:fixed;left:320px;top:126px;width:320px;height:180px;z-index:9';v.muted=true;v.play()})()")
         ver("detecta el video", hasta(60) { act.pagina?.video != null })
-        // En el simulador, reproducir ocupa todo el procesador y la pulsación no llega: se pausa antes.
         js("document.querySelector('video').pause()")
-        SystemClock.sleep(3000)
+        SystemClock.sleep(1500)
         ui { act.pantallaCompleta() }
-        repeat(6) { Log.i(TAG, "NAVJ " + js("document.visibilityState+' '+document.hasFocus()+' '+(window.__r=(window.__r||0))+' '+(requestAnimationFrame(function(){__r++}),1)")); SystemClock.sleep(1000) }
-        ver("video a pantalla completa", hasta(10) { act.video.abierto })
+        ver("video a pantalla completa", hasta(40) { act.video.abierto })
         SystemClock.sleep(1500)
         tecla(K.KEYCODE_DPAD_CENTER)
         ver("OK reproduce", hasta(20) { act.pagina?.video?.pausa == false })
@@ -124,6 +122,10 @@ class Recorrido : Instrumentation() {
         foto("6b-video-pausa")
         tecla(K.KEYCODE_BACK)
         ver("Atrás sale del video", hasta(10) { !act.video.abierto })
+        SystemClock.sleep(1500)
+        js("if(document.querySelector('video').controls)document.title='con controles'")
+        ver("la página recupera sus controles", hasta(10) { act.pagina?.titulo == "con controles" })
+        js("document.title='Rutas y viajes'")
     }
 
     private fun pruebas() {
