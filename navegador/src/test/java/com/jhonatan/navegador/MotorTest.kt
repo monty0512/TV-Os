@@ -88,6 +88,10 @@ class MotorTest {
         for (u in listOf(
             "https://securepubads.g.doubleclick.net/tag/js/gpt.js", "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
         )) assertEquals(u, ANUNCIO, m.ver(u))
+        // La verificación de Google no se puede tocar: sin ella no deja demostrar que no eres un robot.
+        for (u in listOf("https://www.google.com/recaptcha/api.js", "https://www.google.com/recaptcha/enterprise.js", "https://www.gstatic.com/recaptcha/releases/x/recaptcha__es.js",
+            "https://www.google.com/recaptcha/api2/reload?k=x", "https://www.google.com/recaptcha/api2/payload?p=x", "https://www.google.com/xjs/_/js/k=xjs.s.es.x"))
+            for (t in listOf(Tipos.SCRIPT, Tipos.XHR, Tipos.MARCO, Tipos.IMAGEN)) assertEquals(u, PERMITIR, m.consultar(u, t, "www.google.com"))
         // EasyPrivacy los trae como rastreadores.
         for (u in listOf("https://cdn.taboola.com/libtrc/x/loader.js", "https://static.criteo.net/js/ld/publishertag.js"))
             assertEquals(u, RASTREADOR, m.ver(u))

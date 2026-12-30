@@ -1,5 +1,6 @@
 package com.jhonatan.navegador
 
+import java.net.URLDecoder
 import java.net.URLEncoder
 
 object Direcciones {
@@ -24,6 +25,14 @@ object Direcciones {
             else -> buscador.buscar + URLEncoder.encode(t, "UTF-8")
         }
     }
+
+    /** Lo que se buscó, si [url] es una página de resultados. */
+    fun busqueda(url: String): String? = BUSCADORES.firstOrNull { url.startsWith(it.buscar.substringBefore('?') + "?") }?.let {
+        Regex("[?&]q=([^&#]+)").find(url)?.groupValues?.get(1)?.let { q -> runCatching { URLDecoder.decode(q, "UTF-8") }.getOrNull() }?.trim()?.ifEmpty { null }
+    }
+
+    /** Página en la que Google pide demostrar que no eres un robot. */
+    fun esControl(url: String) = Regex("""https?://(www\.)?google\.[a-z.]+/sorry/.*""").matches(url)
 
     fun corta(url: String) = url.substringAfter("://").removePrefix("www.").removeSuffix("/")
 }

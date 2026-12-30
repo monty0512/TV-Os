@@ -18,6 +18,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.jhonatan.navegador.bloqueo.Motor
@@ -66,7 +68,7 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
 
     val bloqueados get() = anuncios.get() + rastreadores.get() + emergentes
     val url: String get() = web.url.orEmpty()
-    val titulo: String get() = web.title?.takeIf { it.isNotBlank() && it != web.url } ?: Direcciones.corta(url)
+    val titulo: String get() = Direcciones.busqueda(url) ?: web.title?.takeIf { it.isNotBlank() && it != web.url && !it.startsWith("http") } ?: Direcciones.corta(url)
     val sitio get() = Motor.sitio(Motor.hostDe(url))
 
     init {
@@ -114,14 +116,32 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
         }
     }
 
-    /** Aplica los ajustes que cambian cómo se piden las páginas. */
+    /**
+     * Aplica los ajustes que cambian cómo se piden las páginas. El navegador se presenta igual en todas
+     * partes: si la cabecera dice PC y las demás pistas dicen Android, Google lo toma por un robot.
+     */
     fun ajustar() {
         val version = Regex("Chrome/(\\d+)").find(WebSettings.getDefaultUserAgent(act))?.groupValues?.get(1) ?: "120"
-        val motor = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$version.0.0.0"
-        web.settings.userAgentString =
-            if (Datos.movil) "Mozilla/5.0 (Linux; Android 10; K) $motor Mobile Safari/537.36"
-            else "Mozilla/5.0 (X11; Linux x86_64) $motor Safari/537.36"
-        web.settings.textZoom = intArrayOf(100, 120, 145)[Datos.letra.coerceIn(0, 2)]
+        val s = web.settings
+        s.userAgentString = agente(act)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) try {
+            fun marca(n: String, v: String) = UserAgentMetadata.BrandVersion.Builder().setBrand(n).setMajorVersion(v).setFullVersion("$v.0.0.0").build()
+            WebSettingsCompat.setUserAgentMetadata(s, UserAgentMetadata.Builder()
+                .setBrandVersionList(listOf(marca("Chromium", version), marca("Not_A Brand", "24")))
+                .setFullVersion("$version.0.0.0")
+                .setPlatform(if (Datos.movil) "Android" else "Linux")
+                .setPlatformVersion(if (Datos.movil) "10.0.0" else "")
+                .setArchitecture(if (Datos.movil) "" else "x86")
+                .setBitness(if (Datos.movil) UserAgentMetadata.BITNESS_DEFAULT else 64)
+                .setModel("")
+                .setMobile(Datos.movil)
+                .build())
+        } catch (e: Exception) {
+            Log.w(TAG, "pistas del navegador: ${e.message}")
+        }
+        // No decirle a cada página qué app la abre.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, emptySet())
+        s.textZoom = intArrayOf(100, 120, 145)[Datos.letra.coerceIn(0, 2)]
     }
 
     fun abrir(url: String) = web.loadUrl(url)
@@ -184,6 +204,14 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
                     pantalla.post { responder(r) }
                 }
             }
+            "ancla" -> if (principal) act.puntero.ancla(m.optJSONObject("d"))
+            "quieto" -> if (principal) act.puntero.alQuedarQuieta()
+            // Sin la dirección de la página: solo sirve para saber por qué falló.
+            "fallo" -> Log.w(TAG, "video: error ${m.optInt("c")} ${m.optString("m")}")
+            "congelado" -> {
+                Log.w(TAG, "video: la imagen no avanza (${m.optInt("n")})")
+                act.video.reanimar(m.optInt("n"))
+            }
             "clic" -> enlacePulsado = m.optString("href")
             "video" -> {
                 val antes = video
@@ -225,6 +253,7 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
 
         override fun onPageStarted(v: WebView, u: String, icono: Bitmap?) {
             reiniciarCuenta()
+            act.puntero.quitarAnillo()
             prepararHost(u)
             if (!moderno) inyectar()
             avisos.cambio()
@@ -267,8 +296,14 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
             if (b != null && b.width >= 16) Datos.guardarIcono(Motor.hostDe(url), b)
         }
 
-        override fun onShowCustomView(v: View, c: CustomViewCallback) = avisos.videoCompleto(v, c)
-        override fun onHideCustomView() = avisos.finVideoCompleto()
+        override fun onShowCustomView(v: View, c: CustomViewCallback) {
+            Log.i(TAG, "video: entra a pantalla completa")
+            avisos.videoCompleto(v, c)
+        }
+        override fun onHideCustomView() {
+            Log.i(TAG, "video: sale de pantalla completa")
+            avisos.finVideoCompleto()
+        }
 
         override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
@@ -326,6 +361,12 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
     }
 
     companion object {
+        fun agente(c: android.content.Context): String {
+            val version = Regex("Chrome/(\\d+)").find(WebSettings.getDefaultUserAgent(c))?.groupValues?.get(1) ?: "120"
+            val motor = "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$version.0.0.0"
+            return if (Datos.movil) "Mozilla/5.0 (Linux; Android 10; K) $motor Mobile Safari/537.36" else "Mozilla/5.0 (X11; Linux x86_64) $motor Safari/537.36"
+        }
+
         private val fondoRapido = java.util.concurrent.Executors.newSingleThreadExecutor()
         private var guion: String? = null
         private fun guion(c: NavegadorActivity) =

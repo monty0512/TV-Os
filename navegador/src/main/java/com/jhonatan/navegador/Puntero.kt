@@ -32,6 +32,8 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
     private var ultimoHover = 0L
     private var anillo: RectF? = null
     private var pedido = 0
+    /** La página sigue al elemento marcado y avisa si se mueve. */
+    private var anclado = false
     private val forma = Path().apply {
         val e = c.dp(1).toFloat()
         moveTo(0f, 0f); lineTo(0f, 24 * e); lineTo(6.5f * e, 18.5f * e); lineTo(11 * e, 28 * e)
@@ -83,6 +85,7 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
                 libre = false
                 enTope = 0
                 pedido++
+                pantalla.removeCallbacks(quieto)
                 Choreographer.getInstance().removeFrameCallback(this)
                 Choreographer.getInstance().postFrameCallback(this)
             }
@@ -106,7 +109,7 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
         if (lleva >= TOQUE_MS) {
             if (!libre) {
                 libre = true
-                anillo = null
+                soltar()
                 cuadro = t
             }
             val seg = ((t - cuadro) / 1e9f).coerceIn(0f, 0.05f)
@@ -155,49 +158,76 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
         val n = ++pedido
         js("ir(${fx()},${fy()},$hx,$hy)") { r ->
             if (n != pedido || dx != 0 || dy != 0) return@js
-            val o = leer(r)
-            if (o != null) {
-                x = (o.getDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
-                y = (o.getDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
+            if (seguir(leer(r))) {
                 hover()
-                invalidate()
             } else if (hy != 0 && web() != null) {
                 // No hay enlaces por ahí: un paso y, en el borde, la página avanza.
                 val paso = dp(90).toFloat()
                 if (hy > 0 && y + paso > height - dp(24)) rueda(-2.2f)
                 else if (hy < 0 && y - paso < 0) {
                     js("hayArriba(${fx()},${fy()})") { if (it == "true") rueda(2.2f) else subirAlTope() }
-                } else y += hy * paso
-                descansar()
-            } else {
+                } else {
+                    y += hy * paso
+                    descansar()
+                }
+            } else if (!anclado) {
                 x = (x + hx * dp(90)).coerceIn(dp(2).toFloat(), width - dp(10).toFloat())
                 descansar()
             }
         }
     }
 
-    /** Al quedarse quieto marca lo que hay debajo. */
+    /** Al quedarse quieto marca lo que hay debajo. Si la página aún se desplaza, ella avisa después. */
     fun descansar() {
         hover()
         invalidate()
-        val n = pedido
-        js("bajo(${fx()},${fy()})") { if (n == pedido) { anillo = null; leer(it); invalidate() } }
+        val n = ++pedido
+        js("bajo(${fx()},${fy()})") { if (n == pedido) seguir(leer(it)) }
     }
 
-    private fun leer(r: String): JSONObject? = try {
-        JSONObject(r).also { o ->
-            val a = o.getJSONArray("r")
+    private val quieto = Runnable { if (dx == 0 && dy == 0 && !anclado && visibility == VISIBLE) descansar() }
+    /** La página terminó de desplazarse. */
+    fun alQuedarQuieta() {
+        pantalla.removeCallbacks(quieto)
+        pantalla.postDelayed(quieto, 60)
+    }
+
+    /** El elemento marcado cambió de sitio, o ya no está si [o] es null. */
+    fun ancla(o: JSONObject?) {
+        if (anclado && !(libre && (dx != 0 || dy != 0))) seguir(o)
+    }
+
+    /** Pone el puntero y el recuadro sobre el elemento, siempre juntos. */
+    private fun seguir(o: JSONObject?): Boolean {
+        val a = o?.optJSONArray("r")
+        anclado = a != null
+        if (a == null) anillo = null
+        else {
+            x = (o.getDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
+            y = (o.getDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
             val g = dp(4)
             val l = (a.getDouble(0) * width).toFloat() - g
             val t = (a.getDouble(1) * height).toFloat() - g
             anillo = RectF(l, t, l + (a.getDouble(2) * width).toFloat() + 2 * g, t + (a.getDouble(3) * height).toFloat() + 2 * g)
         }
+        invalidate()
+        return anclado
+    }
+
+    private fun leer(r: String): JSONObject? = try {
+        JSONObject(r)
     } catch (_: Exception) {
         null
     }
 
-    fun quitarAnillo() {
+    private fun soltar() {
+        if (anclado) js("soltar()") {}
+        anclado = false
         anillo = null
+    }
+
+    fun quitarAnillo() {
+        soltar()
         invalidate()
     }
 
@@ -235,7 +265,7 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
     private fun hover() = raton(MotionEvent.ACTION_HOVER_MOVE)
     fun rueda(giro: Float) {
         if (abs(giro) > 0f) raton(MotionEvent.ACTION_SCROLL, giro)
-        anillo = null
+        soltar()
         invalidate()
     }
 

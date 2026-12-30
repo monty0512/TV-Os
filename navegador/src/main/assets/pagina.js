@@ -81,7 +81,61 @@
   // Los controles propios del video se quedan con la pulsación y la página no la recibe: se quitan mientras tanto.
   var prestado = null;
   function devolver() { if (prestado) { prestado.controls = true; prestado = null; } }
-  document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) devolver(); });
+
+  // Con un video a pantalla completa no se dibuja el resto de la página: en un TV con poca memoria
+  // las dos cosas no caben y la imagen se congela mientras el sonido sigue.
+  var APAGADO = 'data-nav-apagado', apagados = [], regla = null;
+  function apagar(v) {
+    encender();
+    if (!regla) {
+      var css = '[' + APAGADO + '],[' + APAGADO + '] *{visibility:hidden!important;animation-play-state:paused!important}';
+      try {
+        regla = new CSSStyleSheet();
+        regla.replaceSync(css);
+        document.adoptedStyleSheets = Array.prototype.slice.call(document.adoptedStyleSheets).concat(regla);
+      } catch (e) { // WebView antiguo
+        regla = document.createElement('style');
+        regla.textContent = css;
+        (document.head || document.documentElement).appendChild(regla);
+      }
+    }
+    for (var e = v; e && e !== document.body && e !== document.documentElement; e = padre(e)) {
+      var p = e.parentNode;
+      for (var h = p && p.firstElementChild; h; h = h.nextElementSibling) {
+        if (h !== e && h !== regla && !/^(STYLE|SCRIPT|LINK)$/.test(h.tagName)) { h.setAttribute(APAGADO, ''); apagados.push(h); }
+      }
+    }
+  }
+  function encender() { while (apagados.length) apagados.pop().removeAttribute(APAGADO); }
+
+  // ¿El sonido avanza y la imagen no?
+  var cuadros = 0, vigia = 0, contado = null;
+  function contar() { cuadros++; if (vigia && contado) contado.requestVideoFrameCallback(contar); }
+  function vigilarImagen() {
+    clearInterval(vigia);
+    vigia = 0;
+    if (!document.fullscreenElement || !video || !video.requestVideoFrameCallback) return;
+    var t = video.currentTime, n = cuadros, mal = 0;
+    vigia = setInterval(function () {
+      var avanza = !video.paused && !video.seeking && video.currentTime - t > 0.8;
+      mal = avanza && cuadros === n ? mal + 1 : 0;
+      if (mal === 2 || mal === 5) enviar({ t: 'congelado', n: mal });
+      if (mal === 5) video.currentTime = video.currentTime;
+      t = video.currentTime;
+      n = cuadros;
+    }, 1000);
+    if (contado !== video) { contado = video; video.requestVideoFrameCallback(contar); }
+    else contar();
+  }
+  document.addEventListener('fullscreenchange', function () {
+    var f = document.fullscreenElement;
+    if (f) apagar(f); else { devolver(); encender(); }
+    vigilarImagen();
+  });
+  document.addEventListener('error', function (e) {
+    var f = e.target && e.target.tagName === 'VIDEO' && e.target.error;
+    if (f) enviar({ t: 'fallo', c: f.code, m: String(f.message).replace(/https?:\S+/g, '').slice(0, 200) });
+  }, true);
 
   // Pantalla completa exige una pulsación real: la app pulsa y aquí se aprovecha, sin que la página la vea.
   ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click'].forEach(function (n) {
@@ -100,55 +154,194 @@
   });
 
   // --- Enlaces para el puntero (solo en la página principal). Coordenadas de 0 a 1. ---
-  var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,video,label[for],[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[onclick],[contenteditable=true]';
+  var SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,video,iframe,label[for],[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=combobox],[onclick],[tabindex="0"],[contenteditable=true]';
   function vista() {
     var v = window.visualViewport;
     return v ? { x: v.offsetLeft, y: v.offsetTop, w: v.width, h: v.height } : { x: 0, y: 0, w: innerWidth, h: innerHeight };
   }
-  function salida(r, x, y, v) {
-    return { x: (x - v.x) / v.w, y: (y - v.y) / v.h, r: [(r.left - v.x) / v.w, (r.top - v.y) / v.h, r.width / v.w, r.height / v.h] };
+  function padre(e) { return e.parentElement || (e.getRootNode && e.getRootNode().host) || null; }
+  function dentro(p, e) { for (; e; e = padre(e)) if (e === p) return true; return false; }
+  /** Lo que se ve en un punto, también dentro de los componentes de la página. */
+  function enPunto(x, y) {
+    var e = document.elementFromPoint(x, y), s;
+    while (e && e.shadowRoot && (s = e.shadowRoot.elementFromPoint(x, y)) && s !== e) e = s;
+    return e;
   }
+  function accionable(e) {
+    for (; e; e = padre(e)) if (e.matches && e.matches(SEL) && !e.disabled) return e;
+    return null;
+  }
+  function todos(raiz, l) {
+    var a = raiz.querySelectorAll('*');
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].matches(SEL)) l.push(a[i]);
+      if (a[i].shadowRoot) todos(a[i].shadowRoot, l);
+    }
+    return l;
+  }
+  function caja(l, t, r, b) { return { l: l, t: t, r: r, b: b }; }
+  /**
+   * El recuadro que de verdad ocupa. Un enlace en línea que envuelve una imagen o un título mide solo
+   * un renglón, y uno partido en dos renglones mide de más.
+   */
+  function medir(e) {
+    var r = e.getBoundingClientRect(), c = caja(r.left, r.top, r.right, r.bottom);
+    if (!e.firstChild || !/^(inline|contents)$/.test(getComputedStyle(e).display)) return c;
+    var g = document.createRange();
+    g.selectNodeContents(e);
+    var q = g.getClientRects(), mayor = null, u = null;
+    for (var i = 0; i < q.length; i++) {
+      var k = q[i];
+      if (k.width < 2 || k.height < 2) continue;
+      if (!mayor || k.width * k.height > mayor.width * mayor.height) mayor = k;
+      u = u ? caja(Math.min(u.l, k.left), Math.min(u.t, k.top), Math.max(u.r, k.right), Math.max(u.b, k.bottom)) : caja(k.left, k.top, k.right, k.bottom);
+    }
+    if (!u) return c;
+    return e.firstElementChild && e.querySelector('img,picture,video,svg,canvas,div,h1,h2,h3,h4,h5,p,section,article') ? u : caja(mayor.left, mayor.top, mayor.right, mayor.bottom);
+  }
+  function visible(e) {
+    if (e.checkVisibility) return e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+    return getComputedStyle(e).visibility !== 'hidden';
+  }
+  function limitar(n, a, b) { return b < a ? (a + b) / 2 : Math.max(a, Math.min(n, b)); }
+  /** 0: no se puede usar. 1: a la vista. 2: tapado por una cabecera fija, aparece al desplazar. */
+  function alcance(e, x, y, v) {
+    var h = enPunto(x, y);
+    if (!h) return 0;
+    if (dentro(e, h) || dentro(h, e)) return 1;
+    for (; h; h = padre(h)) {
+      if (dentro(h, e)) return 0;
+      var p = getComputedStyle(h).position;
+      if (p === 'fixed' || p === 'sticky') return h.getBoundingClientRect().height < v.h * 0.4 ? 2 : 0;
+    }
+    return 0;
+  }
+
+  // El elemento marcado. Mientras lo esté, el puntero y el recuadro lo siguen aunque la página se mueva.
+  var ancla = null, ax = 0.5, ay = 0.5, antes = '', bucle = 0, quieta = 0, revisar = 0, rodo = 0, finRodar = 0, carril = null;
+  function donde() {
+    if (!ancla || !ancla.isConnected) return null;
+    var v = vista(), c = medir(ancla);
+    if (c.r - c.l < 2 || c.b - c.t < 2) return null;
+    var x = c.l + (c.r - c.l) * ax, y = c.t + (c.b - c.t) * ay;
+    return { x: (x - v.x) / v.w, y: (y - v.y) / v.h, r: [(c.l - v.x) / v.w, (c.t - v.y) / v.h, (c.r - c.l) / v.w, (c.b - c.t) / v.h] };
+  }
+  function anclar(e, c, x, y) {
+    ancla = e;
+    ax = (x - c.l) / Math.max(1, c.r - c.l);
+    ay = (y - c.t) / Math.max(1, c.b - c.t);
+    var d = donde();
+    antes = JSON.stringify(d);
+    seguir();
+    if (!revisar) revisar = setInterval(function () { if (!bucle) comparar(); }, 500);
+    return d;
+  }
+  function soltar() {
+    ancla = null;
+    clearInterval(revisar);
+    revisar = 0;
+  }
+  function comparar() {
+    if (!ancla) return false;
+    var d = donde(), t = JSON.stringify(d);
+    if (t === antes) return false;
+    antes = t;
+    enviar({ t: 'ancla', d: d });
+    if (!d) soltar();
+    return true;
+  }
+  function paso() {
+    bucle = 0;
+    if (!ancla) return;
+    quieta = comparar() ? 0 : quieta + 1;
+    if (quieta < 20) bucle = requestAnimationFrame(paso);
+  }
+  function seguir() { quieta = 0; if (ancla && !bucle) bucle = requestAnimationFrame(paso); }
+  window.addEventListener('scroll', function () {
+    rodo = Date.now();
+    seguir();
+    clearTimeout(finRodar);
+    finRodar = setTimeout(function () { rodo = 0; if (!ancla) enviar({ t: 'quieto' }); }, 160);
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', seguir);
+
   function bajo(fx, fy) {
     var v = vista(), x = v.x + fx * v.w, y = v.y + fy * v.h;
-    var e = document.elementFromPoint(x, y);
-    e = e && e.closest(SEL);
-    if (!e) return null;
-    var r = e.getBoundingClientRect();
-    return r.width * r.height > v.w * v.h * 0.6 ? null : salida(r, x, y, v);
+    soltar();
+    if (rodo) return null; // Al detenerse, la página avisa y se vuelve a preguntar.
+    var e = accionable(enPunto(x, y));
+    if (!e || e.tagName === 'IFRAME') return null;
+    var c = medir(e);
+    return (c.r - c.l) * (c.b - c.t) > v.w * v.h * 0.6 ? null : anclar(e, c, limitar(x, c.l, c.r), limitar(y, c.t, c.b));
   }
+
+  /**
+   * El siguiente en esa dirección, como el foco de Android TV: gana lo que está en línea y más cerca,
+   * midiendo desde los bordes. Si queda fuera de la pantalla, la página se desplaza hasta él.
+   */
   function ir(fx, fy, dx, dy) {
-    var v = vista(), x = v.x + fx * v.w, y = v.y + fy * v.h, c = [];
-    var debajo = document.elementFromPoint(x, y);
-    if (debajo && debajo.tagName === 'IFRAME') return null;
-    var actual = debajo && debajo.closest(SEL);
-    var l = document.querySelectorAll(SEL);
+    var v = vista(), x = v.x + fx * v.w, y = v.y + fy * v.h;
+    var debajo = enPunto(x, y);
+    var actual = ancla && ancla.isConnected ? ancla : accionable(debajo);
+    if (!ancla && debajo && debajo.tagName === 'IFRAME') return null;
+    var o = actual ? medir(actual) : caja(x, y, x, y);
+    if ((o.r - o.l) * (o.b - o.t) > v.w * v.h * 0.6) { actual = null; o = caja(x, y, x, y); }
+    // En columnas, bajar conserva la posición horizontal con la que se empezó.
+    if (dx) carril = null;
+    else if (carril === null || carril < o.l - 4 || carril > o.r + 4) carril = x;
+    var eje = dx ? limitar(y, o.t, o.b) : carril, signo = dx || dy;
+    // A partir de aquí: m es el eje del movimiento y n el otro, siempre avanzando hacia +.
+    function girar(c) {
+      var m1 = dx ? c.l : c.t, m2 = dx ? c.r : c.b;
+      return { m1: signo > 0 ? m1 : -m2, m2: signo > 0 ? m2 : -m1, n1: dx ? c.t : c.l, n2: dx ? c.b : c.r };
+    }
+    var a = girar(o), lim = girar(caja(v.x, v.y, v.x + v.w, v.y + v.h));
+    var alto = lim.m2 - lim.m1, ancho = lim.n2 - lim.n1, l = todos(document, []), c = [];
     for (var i = 0; i < l.length; i++) {
       var e = l[i];
-      if (e === actual || e.disabled || (actual && (actual.contains(e) || e.contains(actual)))) continue;
+      if (e === actual || e.disabled || (actual && (dentro(actual, e) || dentro(e, actual)))) continue;
       var r = e.getBoundingClientRect();
-      if (r.width < 5 || r.height < 5) continue;
-      if (r.right <= v.x || r.bottom <= v.y || r.left >= v.x + v.w || r.top >= v.y + v.h) continue;
-      if (r.width * r.height > v.w * v.h * 0.6) continue;
-      // Punto visible del elemento más cercano al puntero en el eje contrario.
-      var a = Math.max(r.left, v.x), b = Math.min(r.right, v.x + v.w), t = Math.max(r.top, v.y), z = Math.min(r.bottom, v.y + v.h);
-      var px = dx ? (a + b) / 2 : Math.max(a + Math.min(12, (b - a) / 2), Math.min(x, b - Math.min(12, (b - a) / 2)));
-      var py = dy ? (t + z) / 2 : Math.max(t + Math.min(12, (z - t) / 2), Math.min(y, z - Math.min(12, (z - t) / 2)));
-      var av = dx ? (px - x) * dx : (py - y) * dy, lado = dx ? Math.abs(py - y) : Math.abs(px - x);
-      if (av < 6 || lado > av * 2.5 || av > (dx ? v.w * 0.7 : v.h * 0.5)) continue;
-      c.push([av + lado * 2, e, px, py, r]);
+      if (!r.width && !r.height && getComputedStyle(e).display !== 'contents') continue;
+      if (r.width && (r.bottom < v.y - v.h || r.top > v.y + 2 * v.h || r.right < v.x - v.w || r.left > v.x + 2 * v.w)) continue;
+      var q = medir(e), k = girar(q);
+      if (q.r - q.l < 5 || q.b - q.t < 5 || (q.r - q.l) * (q.b - q.t) > v.w * v.h * 0.6) continue;
+      if (e.tagName === 'IFRAME' && (q.r - q.l < 160 || q.b - q.t < 90)) continue;
+      // Tiene que quedar por delante; se admite que se monten un poco.
+      var monta = Math.min(a.m2 - a.m1, k.m2 - k.m1) * 0.4;
+      if (k.m1 < a.m2 - monta || (k.m1 + k.m2) / 2 <= (a.m1 + a.m2) / 2) continue;
+      if (k.m1 > lim.m2 + alto * 0.9 || k.n2 <= lim.n1 || k.n1 >= lim.n2) continue;
+      var lejos = Math.max(0, k.m1 - a.m2), lado = eje < k.n1 ? k.n1 - eje : eje > k.n2 ? eje - k.n2 : 0;
+      var linea = k.n1 < a.n2 - 1 && k.n2 > a.n1 + 1 || lado === 0;
+      if (dx && !linea && lado > 90) continue;
+      if (dy && !linea && lado > ancho * 0.6 && lejos < 8) continue;
+      c.push({ e: e, q: q, linea: linea, lejos: lejos, fin: k.m2 - a.m2, p: 13 * lejos * lejos + lado * lado * (linea && dy ? 0.09 : 1) });
     }
-    c.sort(function (p, q) { return p[0] - q[0]; });
-    for (var k = 0; k < c.length && k < 25; k++) {
-      var h = document.elementFromPoint(c[k][2], c[k][3]);
-      if (h && (c[k][1].contains(h) || h.contains(c[k][1]))) return salida(c[k][4], c[k][2], c[k][3], v);
+    c.sort(function (p, q) {
+      if (p.linea !== q.linea) {
+        var d = p.linea ? p : q, f = p.linea ? q : p;
+        if (dx || d.lejos < f.fin) return p.linea ? -1 : 1;
+      }
+      return p.p - q.p;
+    });
+    for (var j = 0; j < c.length && j < 40; j++) {
+      var g = c[j].q, s = c[j].e;
+      if (!visible(s)) continue;
+      var px = dx ? limitar((g.l + g.r) / 2, g.l + 4, g.r - 4) : limitar(carril, g.l + Math.min(12, (g.r - g.l) / 2), g.r - Math.min(12, (g.r - g.l) / 2));
+      var py = (g.t + g.b) / 2;
+      var fuera = px < v.x + 2 || px > v.x + v.w - 2 || g.t < v.y - 2 && g.b - g.t < v.h || g.b > v.y + v.h + 2 && g.b - g.t < v.h;
+      if (py < v.y || py > v.y + v.h) fuera = true;
+      var b = fuera ? 2 : alcance(s, px, py, v);
+      if (!b) continue;
+      if (b === 2) s.scrollIntoView({ block: g.b - g.t < v.h * 0.8 ? 'center' : 'nearest', inline: 'nearest', behavior: 'smooth' });
+      return anclar(s, g, px, py);
     }
     return null;
   }
   /** ¿Queda algo por encima, en la página o en un panel con su propio desplazamiento? */
   function hayArriba(fx, fy) {
-    var v = vista(), e = document.elementFromPoint(v.x + fx * v.w, v.y + fy * v.h);
+    var v = vista(), e = enPunto(v.x + fx * v.w, v.y + fy * v.h);
     if (window.scrollY > 1) return true;
-    for (; e; e = e.parentElement) if (e.scrollTop > 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true;
+    for (; e; e = padre(e)) if (e.scrollTop > 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true;
     return false;
   }
 
@@ -171,6 +364,6 @@
   }
   // En un WebView antiguo el puente es un objeto de Java y no admite propiedades.
   try { puente.onmessage = function (e) { recibir(e.data); }; } catch (e) {}
-  Object.defineProperty(window, '__nav', { value: { ir: ir, bajo: bajo, hayArriba: hayArriba, recibir: recibir } });
+  Object.defineProperty(window, '__nav', { value: { ir: ir, bajo: bajo, soltar: soltar, hayArriba: hayArriba, recibir: recibir } });
   enviar({ t: 'inicio', url: location.href, principal: window === window.top });
 })();

@@ -20,10 +20,11 @@ class Video(private val act: NavegadorActivity) : FrameLayout(act) {
     private val icono = act.icono(R.drawable.ic_player_pause, 24)
     private val pos = act.texto("0:00", 14)
     private val dur = act.texto("", 14)
-    private val hecho = View(act).apply { background = redondo(act, C.acento, 3) }
+    private val hecho = View(act).apply { setBackgroundColor(C.acento); pivotX = 0f; scaleX = 0f }
     private val riel = FrameLayout(act).apply {
         background = redondo(act, Color.parseColor("#45FFFFFF"), 3)
-        addView(hecho, FrameLayout.LayoutParams(0, MATCH))
+        addView(hecho, FrameLayout.LayoutParams(MATCH, MATCH))
+        recortar(3)
     }
     private val control = act.columna(titulo, LinearLayout(act).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -77,6 +78,19 @@ class Video(private val act: NavegadorActivity) : FrameLayout(act) {
         removeCallbacks(esconder)
     }
 
+    /** El sonido sigue y la imagen no: se vuelve a montar la vista y, si no basta, se sale del video. */
+    fun reanimar(vez: Int) {
+        val v = vista ?: return
+        if (vez < 5) {
+            v.visibility = INVISIBLE
+            post { v.visibility = VISIBLE; v.invalidate() }
+        } else {
+            act.aviso("El TV no tiene memoria para este video a pantalla completa. Prueba bajar la calidad.")
+            cerrar()
+            act.puntero.visibility = VISIBLE
+        }
+    }
+
     fun mostrar() {
         control.visibility = if (estado == null) GONE else VISIBLE
         removeCallbacks(esconder)
@@ -93,8 +107,7 @@ class Video(private val act: NavegadorActivity) : FrameLayout(act) {
         pos.text = reloj(e.pos)
         dur.text = if (e.dur > 0) reloj(e.dur) else "En vivo"
         riel.visibility = if (e.dur > 0) VISIBLE else INVISIBLE
-        hecho.layoutParams.width = if (e.dur > 0) (riel.width * (e.pos / e.dur)).toInt() else 0
-        hecho.requestLayout()
+        hecho.scaleX = if (e.dur > 0) (e.pos / e.dur).toFloat().coerceIn(0f, 1f) else 0f
         if (cambio) mostrar()
     }
 

@@ -24,7 +24,8 @@ import java.io.DataOutputStream
 class NavegadorActivity : Activity(), Avisos {
     private lateinit var raiz: FrameLayout
     private lateinit var marcoWeb: FrameLayout
-    private lateinit var puntero: Puntero
+    lateinit var puntero: Puntero
+        private set
     private lateinit var barra: Barra
     private lateinit var linea: View
     private lateinit var capa: FrameLayout
@@ -306,7 +307,7 @@ class NavegadorActivity : Activity(), Avisos {
 
     override fun termino(url: String) {
         val p = pagina ?: return
-        if (!url.startsWith("http") || pila.isNotEmpty()) return
+        if (!url.startsWith("http") || pila.isNotEmpty() || Direcciones.esControl(p.url)) return
         Datos.visita(p.url, p.titulo)
         actual?.let { it.url = p.url; it.titulo = p.titulo }
         Datos.guardarPestanas()
@@ -366,7 +367,10 @@ class NavegadorActivity : Activity(), Avisos {
         aviso("El TV se quedó sin memoria y cerró la página. Está en Pestañas.")
     }
 
+    private var encendida = false
     fun encendida(si: Boolean) {
+        if (si == encendida) return // Cambiar la ventana en cada aviso del video la obliga a medirse otra vez.
+        encendida = si
         if (si) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }

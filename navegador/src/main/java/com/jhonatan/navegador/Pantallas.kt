@@ -225,6 +225,7 @@ class Escribir(act: NavegadorActivity, inicial: String) : Pantalla(act) {
     private fun pedirSugerencias(b: Direcciones.Buscador, q: String): List<String> = try {
         val c = URL(b.sugerir + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
         c.connectTimeout = 3000
+        c.setRequestProperty("User-Agent", Pagina.agente(act))
         c.readTimeout = 3000
         val juego = Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE).find(c.contentType.orEmpty())?.groupValues?.get(1) ?: "UTF-8"
         val t = c.inputStream.reader(charset(juego)).use { it.readText() }

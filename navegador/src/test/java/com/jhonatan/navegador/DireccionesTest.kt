@@ -16,4 +16,12 @@ class DireccionesTest {
         assertEquals("https://www.google.com/search?q=javascript%3Aalert%281%29", r("javascript:alert(1)"))
         assertEquals("https://www.google.com/search?q=a.b+c", r("a.b c"))
     }
+
+    @Test fun busquedas() {
+        assertEquals("#1 movies", Direcciones.busqueda("https://www.google.com/search?q=%231+movies&hl=es"))
+        assertEquals("imdb", Direcciones.busqueda("https://duckduckgo.com/?ia=web&q=imdb"))
+        assertEquals(null, Direcciones.busqueda("https://www.google.com/maps?q=cali"))
+        assertEquals(true, Direcciones.esControl("https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fq%3Dimdb"))
+        assertEquals(false, Direcciones.esControl("https://www.google.com/search?q=sorry"))
+    }
 }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.jhonatan.navegador"
         minSdk = 29 // Android 10: MiTV-MOOQ0
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "com.jhonatan.navegador.Recorrido"
         resourceConfigurations += listOf("es")
     }
