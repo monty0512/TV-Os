@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.jhonatan.navegador.bloqueo.Motor
 
 /** Una pantalla que tapa la página. */
@@ -45,6 +46,7 @@ fun hace(f: Long): String {
 
 class Inicio(act: NavegadorActivity) : Pantalla(act) {
     private val buscar: View
+    private val pestanas = act.boton(R.drawable.ic_copy, "${Datos.pestanas.size}", "Pestañas") { act.verPestanas() }
 
     init {
         background = Paisaje()
@@ -57,7 +59,7 @@ class Inicio(act: NavegadorActivity) : Pantalla(act) {
             setOnClickListener { act.escribir("") }
         }
         val arriba = act.fila(
-            act.boton(R.drawable.ic_copy, "${Datos.pestanas.size}", "Pestañas") { act.verPestanas() },
+            pestanas,
             act.boton(R.drawable.ic_settings, "Ajustes", "Ajustes") { act.verAjustes() }, hueco = 10,
         )
         addView(arriba, en(WRAP, WRAP, Gravity.TOP or Gravity.END, y = dp(28), x2 = dp(48)))
@@ -126,6 +128,7 @@ class Inicio(act: NavegadorActivity) : Pantalla(act) {
     }
 
     override fun enfocar() {
+        (pestanas.getChildAt(1) as TextView).text = "${Datos.pestanas.size}" // Al volver de Pestañas puede haber menos.
         buscar.requestFocus()
     }
 
