@@ -169,6 +169,48 @@ class NavegadorActivity : Activity(), Avisos {
         poner(Pestanas(this))
     }
 
+    // --- Celular ---
+
+    val telefono by lazy { Telefono(this) }
+
+    fun alConectarCelular() {
+        if (pila.lastOrNull() is Codigo) volver()
+        aviso("Celular conectado")
+    }
+
+    /** Un texto escrito, o la dirección de una sugerencia. */
+    fun abrirDelCelular(t: String) {
+        if (video.abierto) video.cerrar()
+        abrir(Direcciones.resolver(t, buscador))
+    }
+
+    fun elegirDelCelular(h: String) {
+        val p = pagina ?: return
+        if (pila.isNotEmpty() || !h.startsWith("http")) return
+        if (video.abierto) video.cerrar()
+        p.abrir(h)
+    }
+
+    fun inicioDelCelular() {
+        if (video.abierto) video.cerrar()
+        verInicio()
+    }
+
+    fun atrasDelCelular() {
+        if (pila.isEmpty() || pila.size > 1 || pila.last() !is Inicio) atras()
+    }
+
+    /** Lo que el celular muestra: la página abierta y sus enlaces principales. */
+    fun estadoParaCelular(listo: (JSONObject) -> Unit) {
+        val p = pagina
+        if (p == null || pila.isNotEmpty()) return listo(JSONObject())
+        val o = JSONObject().put("t", p.titulo).put("b", Direcciones.busqueda(p.url) != null).put("c", p.progreso < 100)
+        p.web.evaluateJavascript("window.__nav?JSON.stringify(__nav.enlaces()):null") { r ->
+            runCatching { o.put("l", org.json.JSONArray(org.json.JSONTokener(r).nextValue() as String)) }
+            listo(o)
+        }
+    }
+
     // --- Pestañas ---
 
     fun estaViva(t: Pestana) = pagina != null && t === actual
@@ -463,7 +505,7 @@ class NavegadorActivity : Activity(), Avisos {
                 video.cerrar()
                 puntero.visibility = View.VISIBLE
             }
-            pila.isNotEmpty() -> volver()
+            pila.isNotEmpty() -> if (!pila.last().atras()) volver()
             barraVisible -> if (barra.panelAbierto) barra.cerrarEscudo() else ocultarBarra()
             else -> atrasEnPagina()
         }
@@ -490,6 +532,7 @@ class NavegadorActivity : Activity(), Avisos {
     override fun onStart() {
         super.onStart()
         detenida = false
+        telefono.reanudar()
         pagina?.let {
             it.web.resumeTimers()
             if (pila.isEmpty()) {
@@ -502,6 +545,7 @@ class NavegadorActivity : Activity(), Avisos {
 
     override fun onStop() {
         detenida = true
+        telefono.pausar()
         puntero.parar()
         pantalla.removeCallbacks(abrirConOk)
         if (video.abierto) atras()

@@ -1,0 +1,59 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover"><meta name="theme-color" content="#0f1115"><title>Navegador del TV</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font:16px/1.3 system-ui,-apple-system,Roboto,sans-serif;background:#0f1115;color:#e8eaf0;max-width:560px;margin:auto;padding:0 16px calc(96px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:#0f1115;padding:calc(18px + env(safe-area-inset-top)) 0 12px;z-index:2}
+h1{font-size:19px;font-weight:800;display:flex;align-items:center;gap:10px}
+h1 i{width:10px;height:10px;border-radius:5px;background:#30d158}.no h1 i{background:#ff9f0a}
+form{display:flex;align-items:center;gap:10px;margin-top:14px;height:54px;border-radius:17px;background:#2b2e36;padding:0 6px 0 15px}
+form:focus-within{box-shadow:0 0 0 2px #5b8cff}
+input{flex:1;min-width:0;font:inherit;font-size:17px;height:100%;border:0;background:none;color:#fff;outline:0}
+input::placeholder{color:#aab0be}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+#ir{background:#5b8cff;color:#0b1020;font-weight:800;height:42px;border-radius:13px;padding:0 17px}#ir[hidden]{display:none}
+h2{font-size:14px;font-weight:600;color:#aab0be;margin:10px 0 6px}
+li{list-style:none}ul{padding:0}
+li button{display:flex;align-items:center;gap:13px;width:100%;min-height:58px;padding:10px 6px;text-align:left;border-bottom:1px solid #ffffff1a;font-weight:600}
+li button:active,li .va{background:#5b8cff2e;border-radius:14px;box-shadow:inset 0 0 0 2px #5b8cff}
+li small{display:block;font-weight:400;font-size:13px;color:#aab0be;margin-top:3px}
+svg{width:21px;height:21px;flex:none;fill:none;stroke:#aab0be;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+p{color:#aab0be;padding:14px 0;line-height:1.45}
+footer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#0f111500,#0f1115 30%);display:flex;gap:10px;max-width:560px;margin:auto}
+footer button{flex:1;height:52px;border-radius:16px;background:#2b2e36;font-weight:700;display:flex;align-items:center;justify-content:center;gap:9px}footer svg{stroke:#e8eaf0}footer button:active{background:#3b3f4a}
+</style>
+<header><h1><i></i><span id="con">Conectado al TV</span></h1>
+<form id="f" autocomplete="off"><svg viewBox="0 0 24 24"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0M21 21l-6-6"/></svg><input id="t" enterkeyhint="go" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="1500" placeholder="Buscar o escribir una dirección" aria-label="Buscar o escribir una dirección"><button id="ir" hidden>Abrir</button></form></header>
+<main><h2 id="h"></h2><ul id="l"></ul><p id="p"></p></main>
+<footer><button id="a"><svg viewBox="0 0 24 24"><path d="M5 12h14M5 12l6 6M5 12l6-6"/></svg>Atrás</button><button id="i"><svg viewBox="0 0 24 24"><path d="M5 12H3l9-9 9 9h-2M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Inicio</button></footer>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),B=location.pathname.replace(/\/$/,'')+'/';
+const DIB={buscar:'M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0M21 21l-6-6',favorito:'M12 17.75l-6.17 3.24 1.18-6.87-5-4.87 6.9-1L12 2l3.09 6.25 6.9 1-5 4.87 1.18 6.87z',visto:'M12 8v4l2 2M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5',web:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18'};
+let ultima='',turno=0,fallos=0,espera=0,cargando=0;
+// JSON solo con ASCII: el TV lo lee letra a letra.
+const cuerpo=o=>JSON.stringify(o).replace(/[\u0080-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+async function pedir(r,o){const c=new AbortController(),x=setTimeout(()=>c.abort(),6000);
+  try{const q=await fetch(B+r,o?{method:'POST',body:cuerpo(o),signal:c.signal}:{signal:c.signal});if(!q.ok)throw Error(q.status);fallos=0;enlace(1);return await q.json()}
+  catch(e){if(++fallos>1)enlace(0,e.message);return null}finally{clearTimeout(x)}}
+function enlace(si,m){document.body.classList.toggle('no',!si);$('con').textContent=si?'Conectado al TV':m==='404'?'El código cambió: léelo otra vez':'Abre el navegador en el TV'}
+// Nada de innerHTML: los títulos vienen de páginas ajenas.
+function pintar(titulo,l,alTocar,vacio){const k=JSON.stringify([titulo,l,vacio]);if(k===ultima)return;ultima=k;$('h').textContent=titulo;$('p').textContent=l.length?'':vacio||'';
+  $('l').replaceChildren(...l.map(x=>{const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('div'),s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');
+    s.setAttribute('viewBox','0 0 24 24');p.setAttribute('d',DIB[x.i]||DIB.web);s.append(p);d.textContent=x.t;if(x.s){const m=document.createElement('small');m.textContent=x.s;d.append(m)}
+    b.append(s,d);b.onclick=()=>{b.className='va';alTocar(x)};li.append(b);return li}))}
+function abrir(t){t=t.trim();if(!t)return;$('t').value='';$('t').blur();$('ir').hidden=true;turno++;cargando=Date.now();pintar('',[],null,'Abriendo en el TV…');pedir('abrir',{t}).then(()=>setTimeout(mirar,900))}
+async function sugerir(){const q=$('t').value,n=++turno;$('ir').hidden=!q.trim();if(!q.trim()&&document.activeElement!==$('t'))return mirar();
+  const r=await pedir('sugerir?q='+encodeURIComponent(q));if(r&&n===turno)pintar(r.l.length?'Toca para abrir en el TV':'',r.l,x=>abrir(x.u))}
+async function mirar(){clearTimeout(espera);espera=setTimeout(mirar,2000);
+  if(document.hidden||$('t').value.trim()||document.activeElement===$('t'))return;
+  const n=turno,r=await pedir('estado');if(!r||n!==turno||$('t').value)return;
+  if(!r.t)return Date.now()-cargando>4000&&pintar('',[],null,'Escribe arriba lo que quieres ver. Se abre en el TV.');
+  if(r.c&&!(r.l||[]).length)return;
+  pintar(r.b?'Resultados que ves en el TV':'Enlaces de «'+r.t.slice(0,60)+'»',r.l||[],x=>{turno++;ultima='';scrollTo(0,0);pedir('elegir',{h:x.h}).then(()=>setTimeout(mirar,1200))},'Esta página no tiene enlaces para mostrar aquí.');
+  $('t').placeholder='Buscar otra cosa'}
+let tic;$('t').oninput=()=>{clearTimeout(tic);$('ir').hidden=!$('t').value.trim();tic=setTimeout(sugerir,220)};
+$('t').onfocus=sugerir;$('t').onblur=()=>setTimeout(()=>{if(!$('t').value.trim()){turno++;mirar()}},250);
+$('f').onsubmit=e=>{e.preventDefault();clearTimeout(tic);abrir($('t').value)};
+$('a').onclick=()=>{turno++;pedir('atras',{x:1}).then(()=>setTimeout(mirar,900))};$('i').onclick=()=>{turno++;pedir('inicio',{x:1}).then(()=>setTimeout(mirar,600))};
+document.onvisibilitychange=()=>document.hidden||mirar();mirar();
+</script></html>

@@ -345,6 +345,22 @@
     return false;
   }
 
+  /** Los enlaces principales, en orden: los que son o llevan un título; si hay pocos, los de texto largo. */
+  function enlaces() {
+    var a = document.querySelectorAll('a[href]'), con = [], sin = [], ya = {};
+    for (var i = 0; i < a.length && con.length < 30; i++) {
+      var e = a[i], h = e.href;
+      if (!/^https?:/.test(h) || ya[h] || h.split('#')[0] === location.href.split('#')[0]) continue;
+      var c = e.querySelector('h1,h2,h3,h4,[role=heading]') || (e.closest('h1,h2,h3,h4,[role=heading]') ? e : null);
+      if (!c && sin.length >= 30) continue;
+      var t = ((c || e).innerText || '').trim().replace(/\s+/g, ' ');
+      if (t.length < (c ? 3 : 18) || !e.getClientRects().length) continue;
+      ya[h] = 1;
+      (c ? con : sin).push({ t: t.slice(0, 140), h: h, s: e.hostname.replace(/^www\./, '') });
+    }
+    return con.length > 2 ? con : con.concat(sin).slice(0, 30);
+  }
+
   function recibir(texto) {
     var m;
     try { m = JSON.parse(texto); } catch (e) { return; }
@@ -364,6 +380,6 @@
   }
   // En un WebView antiguo el puente es un objeto de Java y no admite propiedades.
   try { puente.onmessage = function (e) { recibir(e.data); }; } catch (e) {}
-  Object.defineProperty(window, '__nav', { value: { ir: ir, bajo: bajo, soltar: soltar, hayArriba: hayArriba, recibir: recibir } });
+  Object.defineProperty(window, '__nav', { value: { ir: ir, bajo: bajo, soltar: soltar, enlaces: enlaces, hayArriba: hayArriba, recibir: recibir } });
   enviar({ t: 'inicio', url: location.href, principal: window === window.top });
 })();

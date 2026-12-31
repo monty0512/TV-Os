@@ -7,6 +7,10 @@ Navegador para el TV, aparte de TV-Os, que bloquea anuncios y se maneja con el c
 - **Interfaz:** vistas de Android, sin Compose, para gastar menos memoria.
 - **Bloqueo:** `Compilador` convierte las listas en un índice binario (`assets/bloqueo.bin`) y `Motor` lo consulta mapeado desde el disco. La app lo actualiza cada semana.
 - **`assets/pagina.js`:** oculta huecos de anuncios, avisa de los videos y busca enlaces para el puntero. Con un WebView anterior a la versión 88 solo actúa en la página principal, no dentro de marcos.
+- **Escribir:** `Teclado` es propio, así las sugerencias (`Sugerencias`) quedan a una flecha. Dictar abre el teclado del TV.
+- **Celular:** `Telefono` sirve `assets/celular.html` en la red local, con una dirección secreta que dura hasta cerrar el navegador. Fuera de pantalla no escucha.
+- **Video a pantalla completa:** se oculta el resto de la página, porque en TV con poca memoria el WebView se queda sin espacio para dibujar.
+- **Logo:** se rehace con `marca/exportar.js`.
 
 ## Control
 | Tecla | En una página |

@@ -63,19 +63,26 @@ class Video(private val act: NavegadorActivity) : FrameLayout(act) {
         mostrar()
     }
 
-    /** Lo pide el mando; [cerrado] lo confirma la página. */
+    /**
+     * Lo pide el mando. Primero se avisa al WebView y después se quita la vista: al revés, él cree que
+     * salió de la pantalla, deja de dibujar y se queda la imagen anterior.
+     */
     fun cerrar() {
-        val c = salir
+        val c = salir ?: return
+        salir = null
+        c.onCustomViewHidden()
         cerrado()
-        c?.onCustomViewHidden()
     }
 
+    /** Lo pide la página, o ya se le avisó. */
     fun cerrado() {
-        vista?.let { removeView(it) }
+        val v = vista ?: return
         vista = null
         salir = null
+        removeView(v)
         visibility = GONE
         removeCallbacks(esconder)
+        act.pagina?.web?.run { requestLayout(); invalidate() }
     }
 
     /** El sonido sigue y la imagen no: se vuelve a montar la vista y, si no basta, se sale del video. */

@@ -17,10 +17,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.jhonatan.navegador.bloqueo.Motor
-import org.json.JSONArray
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 
 /** Una pantalla que tapa la página. */
 abstract class Pantalla(protected val act: NavegadorActivity) : FrameLayout(act) {
@@ -31,10 +27,12 @@ abstract class Pantalla(protected val act: NavegadorActivity) : FrameLayout(act)
 
     /** Qué recibe el foco al abrir. */
     abstract fun enfocar()
+    /** true si Atrás se usó dentro de la pantalla. */
+    open fun atras() = false
     protected fun titulo(t: String) = act.texto(t, 30, tipo = C.negrita)
 }
 
-private fun hace(f: Long): String {
+fun hace(f: Long): String {
     val min = (System.currentTimeMillis() - f) / 60_000
     return when {
         min < 1 -> "Ahora"
@@ -137,25 +135,57 @@ class Inicio(act: NavegadorActivity) : Pantalla(act) {
     }
 }
 
+/** Lo escrito, con su cursor. Al abrirse con una dirección, la primera tecla la reemplaza. */
+private class Campo(act: NavegadorActivity) : android.widget.TextView(act) {
+    var marcado = false
+        set(v) { field = v; invalidate() }
+    private val cursor = android.graphics.Paint().apply { color = C.acento }
+    private val fondo = android.graphics.Paint().apply { color = Color.parseColor("#665B8CFF") }
+
+    init {
+        setTextColor(C.texto)
+        textSize = 18f
+        typeface = C.media
+        isSingleLine = true
+        gravity = Gravity.CENTER_VERTICAL
+        setHorizontallyScrolling(true)
+    }
+
+    override fun onDraw(c: android.graphics.Canvas) {
+        val ancho = paint.measureText(text.toString())
+        // Se ve siempre el final, que es donde se escribe.
+        scrollTo(maxOf(0f, ancho + dp(8) - width).toInt(), 0)
+        val m = (height - dp(24)) / 2f
+        if (marcado) c.drawRect(0f, m, ancho, height - m, fondo)
+        super.onDraw(c)
+        if (!marcado) c.drawRect(ancho + dp(2), m, ancho + dp(4), height - m, cursor)
+    }
+}
+
 class Escribir(act: NavegadorActivity, inicial: String) : Pantalla(act) {
-    private val campo: EditText
+    private val campo = Campo(act)
+    private val dictado: EditText
     private val lista = act.columna().apply {
         background = redondo(act, C.caja, 22, C.linea)
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
+    private val teclado = Teclado(act, ::agregar, ::borrar, ::dictar) { ir(texto) }
+    private val idCelular = View.generateViewId()
     private var pedido = 0
-    private val teclado get() = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    private val delTv get() = act.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+    val texto get() = campo.text.toString()
+    fun primera() = lista.getChildAt(0)?.contentDescription?.toString()
 
     init {
         background = Paisaje()
-        campo = object : EditText(act) {
-            /** Atrás cierra el teclado y deja elegir una sugerencia. */
+        campo.text = inicial
+        campo.marcado = inicial.isNotEmpty()
+        // El teclado del TV solo aparece para dictar.
+        dictado = object : EditText(act) {
             override fun onKeyPreIme(k: Int, e: KeyEvent): Boolean {
-                if (k == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP && teclado.isAcceptingText && lista.childCount > 0 && lista.getChildAt(0).requestFocus()) {
-                    teclado.hideSoftInputFromWindow(windowToken, 0)
-                    return true
-                }
-                return super.onKeyPreIme(k, e)
+                if (k != KeyEvent.KEYCODE_BACK) return super.onKeyPreIme(k, e)
+                if (e.action == KeyEvent.ACTION_UP) dejarDeDictar()
+                return true
             }
         }.apply {
             background = null
@@ -163,18 +193,17 @@ class Escribir(act: NavegadorActivity, inicial: String) : Pantalla(act) {
             textSize = 18f
             typeface = C.media
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setPadding(0, 0, 0, 0)
-            setText(inicial)
-            selectAll()
+            visibility = GONE
+            contentDescription = "Dictado"
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || e?.action == KeyEvent.ACTION_DOWN) ir(text.toString())
                 true
             }
-            setOnClickListener { teclado.showSoftInput(this, 0) }
             addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(s: Editable) = sugerir(s.toString())
+                override fun afterTextChanged(s: Editable) = cambiar(s.toString())
                 override fun beforeTextChanged(s: CharSequence, a: Int, b: Int, c: Int) = Unit
                 override fun onTextChanged(s: CharSequence, a: Int, b: Int, c: Int) = Unit
             })
@@ -185,61 +214,86 @@ class Escribir(act: NavegadorActivity, inicial: String) : Pantalla(act) {
             background = redondo(act, C.caja, 29, C.linea)
             setPadding(dp(24), 0, dp(8), 0)
             addView(act.icono(R.drawable.ic_search, 23))
-            addView(campo, lp(0, MATCH, 1f).apply { marginStart = dp(14); marginEnd = dp(14) })
+            for (v in listOf(campo, dictado)) addView(v, lp(0, MATCH, 1f).apply { marginStart = dp(14); marginEnd = dp(14) })
             addView(celular)
         }
-        addView(barra, en(MATCH, dp(58), x = dp(48), y = dp(30), x2 = dp(48)))
-        addView(lista, en(MATCH, WRAP, x = dp(48), y = dp(102), x2 = dp(48)))
+        addView(barra, en(MATCH, dp(58), x = dp(48), y = dp(24), x2 = dp(48)))
+        addView(lista, en(MATCH, WRAP, x = dp(48), y = dp(92), x2 = dp(48)))
+        addView(teclado, en(MATCH, dp(226), Gravity.BOTTOM))
+        celular.id = idCelular
         sugerir("")
     }
 
-    private fun ir(t: String) {
-        if (t.isBlank()) return
-        teclado.hideSoftInputFromWindow(windowToken, 0)
-        act.abrir(Direcciones.resolver(t, act.buscador))
+    private fun agregar(t: String) = cambiar(if (campo.marcado) t else texto + t)
+    private fun borrar(todo: Boolean) = cambiar(if (todo || campo.marcado) "" else texto.dropLast(1))
+    private fun cambiar(t: String) {
+        campo.marcado = false
+        if (t == texto || t.length > 2000) return
+        campo.text = t
+        sugerir(t)
     }
 
-    private class Opcion(val icono: Int, val texto: String, val pista: String, val destino: String)
+    private fun dictar() {
+        campo.visibility = GONE
+        teclado.visibility = INVISIBLE
+        dictado.visibility = VISIBLE
+        dictado.setText(if (campo.marcado) "" else texto)
+        dictado.setSelection(dictado.text.length)
+        dictado.requestFocus()
+        dictado.postDelayed({ delTv.showSoftInput(dictado, 0) }, 100)
+    }
+
+    private fun dejarDeDictar() {
+        delTv.hideSoftInputFromWindow(windowToken, 0)
+        teclado.visibility = VISIBLE
+        teclado.enfocar()
+        dictado.visibility = GONE
+        campo.visibility = VISIBLE
+    }
+
+    override fun atras(): Boolean {
+        if (dictado.visibility == VISIBLE) dejarDeDictar()
+        else if (lista.hasFocus()) teclado.enfocar()
+        else return false
+        return true
+    }
+
+    /** Un teclado físico también escribe. */
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (dictado.visibility != VISIBLE && e.action == KeyEvent.ACTION_DOWN && !KeyEvent.isGamepadButton(e.keyCode)) {
+            val c = e.unicodeChar
+            if (e.keyCode == KeyEvent.KEYCODE_DEL) return true.also { borrar(false) }
+            if (c > 31 && e.keyCode != KeyEvent.KEYCODE_DPAD_CENTER) return true.also { agregar(String(Character.toChars(c))) }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    private fun ir(t: String) {
+        if (t.isNotBlank()) act.abrir(Direcciones.resolver(t, act.buscador))
+    }
 
     private fun sugerir(t: String) {
-        val q = t.trim()
-        val b = q.lowercase()
         val n = ++pedido
-        fun va(s: Sitio) = b.isEmpty() || s.titulo.lowercase().contains(b) || Direcciones.corta(s.url).lowercase().contains(b)
-        val propias = Datos.favoritos.filter(::va).take(2).map { Opcion(R.drawable.ic_star, it.titulo, "Favorito", it.url) } +
-            Datos.historial.filter { h -> va(h) && !Datos.esFavorito(h.url) }.take(if (b.isEmpty()) 2 else 1).map { Opcion(R.drawable.ic_history, it.titulo, hace(it.fecha), it.url) }
-        mostrar(propias)
-        if (q.length < 2 || q.contains("://")) return
+        val propias = Sugerencias.propias(t)
+        // Sin red se ve lo guardado; con red, la lista cambia una sola vez.
+        if (!Sugerencias.merece(t)) return mostrar(propias)
         val buscador = act.buscador
+        val agente = Pagina.agente(act)
         postDelayed({
             if (n != pedido) return@postDelayed
             fondo.execute {
-                val r = pedirSugerencias(buscador, q)
-                post {
-                    if (n == pedido) mostrar(propias + r.take(4 - minOf(propias.size, 2)).map { Opcion(R.drawable.ic_search, it, "Buscar", buscador.buscar + URLEncoder.encode(it, "UTF-8")) })
-                }
+                val r = Sugerencias.web(buscador, agente, t)
+                post { if (n == pedido) mostrar(Sugerencias.juntar(r, propias)) }
             }
         }, 250)
     }
 
-    private fun pedirSugerencias(b: Direcciones.Buscador, q: String): List<String> = try {
-        val c = URL(b.sugerir + URLEncoder.encode(q, "UTF-8")).openConnection() as HttpURLConnection
-        c.connectTimeout = 3000
-        c.setRequestProperty("User-Agent", Pagina.agente(act))
-        c.readTimeout = 3000
-        val juego = Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE).find(c.contentType.orEmpty())?.groupValues?.get(1) ?: "UTF-8"
-        val t = c.inputStream.reader(charset(juego)).use { it.readText() }
-        val a = JSONArray(t).getJSONArray(1)
-        List(a.length()) { a.getString(it) }
-    } catch (_: Exception) {
-        emptyList()
-    }
-
     private fun mostrar(o: List<Opcion>) {
-        val teniaFoco = lista.hasFocus()
+        val foco = (0 until lista.childCount).firstOrNull { lista.getChildAt(it).hasFocus() }
+        if (foco != null) teclado.enfocar()
         lista.removeAllViews()
         lista.visibility = if (o.isEmpty()) GONE else VISIBLE
-        for (x in o.take(5)) {
+        for (x in o.take(Sugerencias.MAXIMO)) {
             val im = act.icono(x.icono, 20)
             val tx = act.texto(x.texto, 16)
             val pi = act.texto(x.pista, 13, C.tenue)
@@ -248,6 +302,8 @@ class Escribir(act: NavegadorActivity, inicial: String) : Pantalla(act) {
                 setPadding(dp(16), 0, dp(16), 0)
                 background = conFoco(act, Color.TRANSPARENT, 14, true)
                 isFocusable = true
+                contentDescription = x.texto
+                id = View.generateViewId()
                 addView(im)
                 addView(tx, lp(0, WRAP, 1f).apply { marginStart = dp(14); marginEnd = dp(14) })
                 addView(pi)
@@ -257,19 +313,21 @@ class Escribir(act: NavegadorActivity, inicial: String) : Pantalla(act) {
                     pi.setTextColor(if (f) Color.DKGRAY else C.tenue)
                 }
                 setOnClickListener { act.abrir(x.destino) }
-            }, lp(MATCH, dp(44)))
+            }, lp(MATCH, dp(46)))
         }
-        if (teniaFoco) lista.getChildAt(0)?.requestFocus() ?: campo.requestFocus()
+        // Desde las letras se sube a la primera, que es la que mejor responde a lo escrito.
+        val primera = lista.getChildAt(0)
+        for (k in teclado.arriba) k.nextFocusUpId = primera?.id ?: idCelular
+        if (foco != null) lista.getChildAt(minOf(foco, lista.childCount - 1))?.requestFocus()
     }
 
     override fun enfocar() {
-        campo.requestFocus()
-        campo.postDelayed({ teclado.showSoftInput(campo, 0) }, 150)
+        teclado.enfocar()
     }
 
     override fun onDetachedFromWindow() {
         pedido++
-        teclado.hideSoftInputFromWindow(windowToken, 0)
+        if (dictado.visibility == VISIBLE) delTv.hideSoftInputFromWindow(windowToken, 0)
         super.onDetachedFromWindow()
     }
 }
@@ -347,10 +405,8 @@ class Pregunta(act: NavegadorActivity, t: String, si: String, accion: () -> Unit
 }
 
 class Codigo(act: NavegadorActivity) : Ventana(act, 640) {
-    private val telefono = Telefono { act.abrir(Direcciones.resolver(it, act.buscador)) }
-
     init {
-        val url = telefono.abrir()
+        val url = act.telefono.abrir()
         caja.addView(act.texto("Escribir desde el celular", 21, tipo = C.negrita))
         if (url == null) {
             caja.addView(act.texto("Este TV no está conectado a una red de la casa.", 16, C.tenue, lineas = 2), lp().apply { topMargin = dp(16) })
@@ -362,7 +418,7 @@ class Codigo(act: NavegadorActivity) : Ventana(act, 640) {
                 layoutParams = lp(dp(200), dp(200))
             }
             val pasos = act.columna()
-            listOf("Conecta el celular al mismo Wi-Fi que el TV.", "Apunta la cámara al código.", "Escribe la búsqueda o la dirección y pulsa Abrir en el TV.").forEachIndexed { i, p ->
+            listOf("Conecta el celular al mismo Wi-Fi que el TV.", "Apunta la cámara al código.", "Busca y elige desde el celular. El código sirve hasta que cierres el navegador.").forEachIndexed { i, p ->
                 pasos.addView(act.texto("${i + 1}.  $p", 16, lineas = 3), lp().apply { topMargin = dp(if (i == 0) 0 else 12) })
             }
             pasos.addView(act.texto(url, 12.5, C.tenue, lineas = 2), lp().apply { topMargin = dp(18) })
@@ -373,11 +429,6 @@ class Codigo(act: NavegadorActivity) : Ventana(act, 640) {
             }, lp().apply { topMargin = dp(18) })
         }
         caja.addView(act.boton(R.drawable.ic_x, "Cerrar", "Cerrar") { act.volver() }, lp(WRAP, dp(44)).apply { topMargin = dp(18); gravity = Gravity.END })
-    }
-
-    override fun onDetachedFromWindow() {
-        telefono.cerrar()
-        super.onDetachedFromWindow()
     }
 }
 

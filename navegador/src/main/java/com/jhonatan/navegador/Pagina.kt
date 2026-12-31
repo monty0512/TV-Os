@@ -74,6 +74,7 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
     init {
         web.setBackgroundColor(android.graphics.Color.WHITE)
         web.isFocusable = true
+        web.defaultFocusHighlightEnabled = false // Si no, Android pone un velo blanco sobre toda la página.
         web.isVerticalScrollBarEnabled = false
         web.settings.apply {
             javaScriptEnabled = true

@@ -114,6 +114,11 @@ class Recorrido : Instrumentation() {
         tecla(K.KEYCODE_DPAD_CENTER)
         ver("OK reproduce", hasta(20) { act.pagina?.video?.pausa == false })
         foto("6-video")
+        var ant = suma()
+        var cambios = 0
+        repeat(20) { SystemClock.sleep(400); val n = suma(); if (n != ant) cambios++; ant = n }
+        Log.i(TAG, "PRUEBA cambios de imagen en 8 s: $cambios")
+        ver("la imagen del video avanza", cambios > 2)
         tecla(K.KEYCODE_DPAD_CENTER)
         ver("OK pausa", hasta(20) { act.pagina?.video?.pausa == true })
         val antes = ui { act.pagina!!.video!!.pos }
@@ -128,9 +133,127 @@ class Recorrido : Instrumentation() {
         js("document.title='Rutas y viajes'")
     }
 
+    /** Escribe con el teclado propio, moviendo el foco como lo haría OK sobre cada letra. */
+    private fun teclas(t: String) = t.forEach { c -> ui { buscarVista(act.window.decorView) { it.contentDescription == "$c" }!!.performClick() } }
+
+    private fun buscarVista(v: android.view.View, f: (android.view.View) -> Boolean): android.view.View? {
+        if (v.isShown && f(v)) return v
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) buscarVista(v.getChildAt(i), f)?.let { return it }
+        return null
+    }
+
+    private fun leer(u: String) = runCatching { org.json.JSONObject(java.net.URL(u).openStream().reader().use { it.readText() }) }.getOrNull()
+
+    private fun pruebaEscribir() {
+        ui { act.verInicio() }
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("el teclado empieza en la q", foco() == "q")
+        teclas("rut")
+        SystemClock.sleep(3500)
+        foto("2-escribir")
+        tecla(K.KEYCODE_DPAD_UP)
+        ver("▲ pasa a los números", foco() == "1")
+        tecla(K.KEYCODE_DPAD_UP)
+        val primera = foco()
+        ver("▲ otra vez llega a la primera sugerencia: $primera", primera == ui { (buscarVista(act.window.decorView) { it is Escribir } as Escribir).primera() })
+        foto("2a-sugerencia")
+        tecla(K.KEYCODE_BACK)
+        ver("Atrás vuelve a las letras sin cerrar", foco() == "q")
+        tecla(K.KEYCODE_DPAD_DOWN); tecla(K.KEYCODE_DPAD_DOWN); tecla(K.KEYCODE_DPAD_RIGHT)
+        ver("las flechas recorren las letras: ${foco()}", foco() == "z")
+        ui { buscarVista(act.window.decorView) { it.contentDescription == "Borrar" }!!.requestFocus() }
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("borrar quita una letra", ui { (buscarVista(act.window.decorView) { it is Escribir } as Escribir).texto } == "ru")
+        ui { buscarVista(act.window.decorView) { it.contentDescription == "1" }!!.requestFocus() }
+        SystemClock.sleep(1500)
+        tecla(K.KEYCODE_DPAD_UP)
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("OK en la sugerencia la abre", hasta(20) { act.pagina != null && buscarVista(act.window.decorView) { it is Escribir } == null })
+    }
+
+    /** Lo que se ve cambia de verdad: el título y los enlaces pueden ir bien con la imagen congelada. */
+    private fun pruebaDibujo(cuando: String) {
+        ui { act.abrir("$sitio/verde.html") }
+        hasta { act.pagina?.titulo == "Verde" && act.pagina?.progreso == 100 }
+        ver("la página se dibuja $cuando", hasta(12) { SystemClock.sleep(800); color(0.9f, 0.9f) == 0xFF00AA00.toInt() })
+    }
+
+    /** Resumen de la imagen en pantalla, sin la franja de los controles. */
+    private fun suma(): Int {
+        val b = Bitmap.createBitmap(240, 135, Bitmap.Config.ARGB_8888)
+        val l = CountDownLatch(1)
+        android.view.PixelCopy.request(act.window, b, { l.countDown() }, android.os.Handler(android.os.Looper.getMainLooper()))
+        l.await(10, TimeUnit.SECONDS)
+        return IntArray(240 * 80).also { b.getPixels(it, 0, 240, 0, 0, 240, 80) }.contentHashCode()
+    }
+
+    private fun color(fx: Float, fy: Float): Int {
+        val b = Bitmap.createBitmap(act.window.decorView.width, act.window.decorView.height, Bitmap.Config.ARGB_8888)
+        val l = CountDownLatch(1)
+        android.view.PixelCopy.request(act.window, b, { l.countDown() }, android.os.Handler(android.os.Looper.getMainLooper()))
+        l.await(10, TimeUnit.SECONDS)
+        return b.getPixel((b.width * fx).toInt(), (b.height * fy).toInt()).also { Log.i(TAG, "PRUEBA color ${Integer.toHexString(it)}") }
+    }
+
+    private fun pruebaCelular() {
+        ui { act.verCodigo() }
+        val url = buscarTexto(act.window.decorView) { it.startsWith("http://") }.orEmpty()
+        val casa = sitio.removePrefix("http://")
+        foto("2b-codigo")
+        ver("rechaza otra clave", pedir(url.dropLast(2) + "11", null) == 404 && pedir("$url/estado".replace(url.takeLast(12), "x".repeat(12)), null) == 404)
+        ver("entrega la página", pedir(url, null) == 200)
+        ver("al conectarse se cierra el código", hasta(10) { buscarVista(act.window.decorView) { it is Codigo } == null })
+        ver("busca lo guardado", leer("$url/sugerir?q=ruta")?.getJSONArray("l")?.toString().orEmpty().contains("Rutas y viajes"))
+        ver("recibe un texto", pedir("$url/abrir", "{\"t\":\"$casa/dos.html\"}") == 200)
+        ver("y lo abre", hasta { act.pagina?.titulo == "Pagina dos" && act.pagina?.progreso == 100 })
+        ver("recibe otro con el mismo enlace", pedir("$url/abrir", "{\"t\":\"$casa/lista.html\"}") == 200)
+        ver("y también lo abre", hasta { act.pagina?.titulo == "Lista" && act.pagina?.progreso == 100 })
+        SystemClock.sleep(1500)
+        val l = leer("$url/estado")?.optJSONArray("l")
+        ver("manda los enlaces de la página: ${l?.length()}", l?.length() == 3)
+        val h = l?.optJSONObject(0)?.optString("h").orEmpty()
+        ver("elegir uno lo abre en el TV", pedir("$url/elegir", "{\"h\":\"$h\"}") == 200 && hasta { act.pagina?.titulo == "Pagina dos" })
+        ver("Atrás desde el celular", pedir("$url/atras", "{\"x\":1}") == 200 && hasta { act.pagina?.titulo == "Lista" })
+        ui { act.telefono.pausar() }
+        ver("fuera de pantalla no escucha", runCatching { pedir(url, null) }.isFailure)
+        ui { act.telefono.reanudar() }
+        SystemClock.sleep(500)
+        ver("al volver sirve el mismo enlace", runCatching { pedir(url, null) }.getOrNull() == 200)
+        enlaceCelular = url
+    }
+    private var enlaceCelular = ""
+
+    private fun pruebaPuntero() {
+        ui { act.abrir("$sitio/lista.html") }
+        hasta { act.pagina?.titulo == "Lista" && act.pagina?.progreso == 100 }
+        SystemClock.sleep(2000)
+        js("window.pasos=[];addEventListener('mousemove',function(e){var a=e.target.closest('a');pasos.push(a?a.id:'-')},true)")
+        repeat(3) { tecla(K.KEYCODE_DPAD_DOWN); SystemClock.sleep(2500) }
+        js("document.title=pasos.filter(function(x,i){return x!='-'&&x!=pasos[i-1]}).join(' ')")
+        ver("▼ pasa por los enlaces seguidos", hasta(5) { act.pagina!!.web.title.orEmpty().contains("e") }.let { ui { act.pagina!!.web.title }.also { Log.i(TAG, "PRUEBA ruta $it") }.orEmpty().let { t -> t == "e1 e2 e3" || t == "e2 e3 e4" } })
+        foto("3b-salto")
+    }
+
     private fun pruebas() {
         targetContext.filesDir.listFiles()?.filter { it.name.startsWith("f-") }?.forEach { it.delete() }
         act = startActivitySync(Intent(targetContext, NavegadorActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NavegadorActivity
+        if (solo == "celular") {
+            pruebaCelular()
+            pruebaDibujo("tras usar el celular")
+            foto("v")
+            return
+        }
+        if (solo == "cambios") {
+            ui { act.abrir("$sitio/index.html") }
+            ver("carga la página", hasta { act.pagina?.progreso == 100 && act.pagina?.titulo == "Rutas y viajes" })
+            SystemClock.sleep(3000)
+            ver("se presenta como PC", ui { act.pagina!!.web.settings.userAgentString }.contains("X11; Linux x86_64"))
+            pruebaVideo()
+            pruebaPuntero()
+            pruebaCelular()
+            pruebaEscribir()
+            return
+        }
         if (solo == "video") {
             ui { act.abrir("$sitio/index.html") }
             ver("carga la página", hasta { act.pagina?.progreso == 100 && act.pagina?.titulo == "Rutas y viajes" })
@@ -215,7 +338,7 @@ class Recorrido : Instrumentation() {
         ui { act.verInicio() }
         foto("1b-inicio-con-datos")
         ui { act.escribir("") }
-        ui { (act.currentFocus as android.widget.EditText).setText("ru") }
+        teclas("ru")
         foto("2-escribir")
         ui { act.verCodigo() }
         ver("el código enfoca Cerrar", foco() == "Cerrar")
@@ -233,14 +356,7 @@ class Recorrido : Instrumentation() {
         tecla(K.KEYCODE_BACK)
         ver("Atrás vuelve a Inicio", foco() == "Buscar")
 
-        // Lo que manda el celular se abre; con otra clave no responde.
-        ui { act.verCodigo() }
-        val url = buscarTexto(act.window.decorView) { it.startsWith("http://") }.orEmpty()
-        ver("rechaza otra clave", pedir(url.dropLast(2) + "zz", null) == 404)
-        ver("muestra el formulario", pedir(url, null) == 200)
-        ver("recibe el texto", pedir(url, "t=" + java.net.URLEncoder.encode("${sitio.removePrefix("http://")}/dos.html", "UTF-8")) == 200)
-        ver("y lo abre", hasta { act.pagina?.titulo == "Pagina dos" && act.pagina?.progreso == 100 })
-        ver("el código deja de escuchar", runCatching { pedir(url, null) }.isFailure)
+        pruebaCelular()
     }
 
 }
