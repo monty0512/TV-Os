@@ -209,6 +209,7 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
             "quieto" -> if (principal) act.puntero.alQuedarQuieta()
             // Sin la dirección de la página: solo sirve para saber por qué falló.
             "fallo" -> Log.w(TAG, "video: error ${m.optInt("c")} ${m.optString("m")}")
+            "espera" -> Log.w(TAG, "video: sin datos hace 8 s (listo ${m.optInt("l")}, red ${m.optInt("r")}, quedan ${m.optDouble("b")} s)")
             "congelado" -> {
                 Log.w(TAG, "video: la imagen no avanza (${m.optInt("n")})")
                 act.video.reanimar(m.optInt("n"))
@@ -238,6 +239,11 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
                 Motor.Resultado.RASTREADOR -> vacio(rastreadores)
                 else -> null
             }
+        }
+
+        /** Solo el código y el sitio, nunca la dirección: sirve para saber si el sitio negó el video. */
+        override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
+            if (r.url.path.orEmpty().contains("videoplayback") || Bloqueo.tipo(r) == Tipos.MEDIO) Log.w(TAG, "video: ${Motor.sitio(r.url.host.orEmpty())} respondió ${e.statusCode}")
         }
 
         private fun vacio(cuenta: AtomicInteger): WebResourceResponse {

@@ -137,6 +137,20 @@
     if (f) enviar({ t: 'fallo', c: f.code, m: String(f.message).replace(/https?:\S+/g, '').slice(0, 200) });
   }, true);
 
+  // El sitio dejó de enviar el video: ni error ni imagen quieta con sonido, solo se acaban los datos.
+  var espera = 0;
+  document.addEventListener('waiting', function (e) {
+    var v = e.target, pos = v.currentTime;
+    if (v.tagName !== 'VIDEO') return;
+    clearTimeout(espera);
+    espera = setTimeout(function () {
+      if (v.paused || v.seeking || v.currentTime !== pos) return;
+      var b = v.buffered, queda = 0;
+      for (var i = 0; i < b.length; i++) if (b.start(i) <= pos && b.end(i) > pos) queda = b.end(i) - pos;
+      enviar({ t: 'espera', l: v.readyState, r: v.networkState, b: Math.round(queda * 10) / 10 });
+    }, 8000);
+  }, true);
+
   // Pantalla completa exige una pulsación real: la app pulsa y aquí se aprovecha, sin que la página la vea.
   ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click'].forEach(function (n) {
     window.addEventListener(n, function (e) {
