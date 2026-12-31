@@ -210,6 +210,7 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
             "quieto" -> if (principal) act.puntero.alQuedarQuieta()
             // Sin la dirección de la página: solo sirve para saber por qué falló.
             "fallo" -> Log.w(TAG, "video: error ${m.optInt("c")} ${m.optString("m")}")
+            "fluidez" -> Log.i(TAG, "video: ${m.optInt("w")}x${m.optInt("h")}, ${m.optInt("p")} de ${m.optInt("n")} cuadros perdidos en ${m.optInt("s")} s")
             "espera" -> Log.w(TAG, "video: sin datos hace 8 s (listo ${m.optInt("l")}, red ${m.optInt("r")}, quedan ${m.optDouble("b")} s)")
             "congelado" -> {
                 Log.w(TAG, "video: la imagen no avanza (${m.optInt("n")})")

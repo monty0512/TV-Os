@@ -130,24 +130,32 @@
   }
   function encender() { while (apagados.length) apagados.pop().removeAttribute(APAGADO); }
 
-  // ¿El sonido avanza y la imagen no?
-  var cuadros = 0, vigia = 0, contado = null;
-  function contar() { cuadros++; if (vigia && contado) contado.requestVideoFrameCallback(contar); }
+  // ¿El sonido avanza y la imagen no? Se pregunta una vez por segundo: contar cada cuadro ocuparía
+  // el mismo hilo que mueve el video. Cada medio minuto se anota cómo de fluido va.
+  var vigia = 0;
+  function calidad() {
+    var q = video.getVideoPlaybackQuality && video.getVideoPlaybackQuality();
+    return q ? { t: q.totalVideoFrames, p: q.droppedVideoFrames } : null;
+  }
   function vigilarImagen() {
     clearInterval(vigia);
     vigia = 0;
-    if (!document.fullscreenElement || !video || !video.requestVideoFrameCallback) return;
-    var t = video.currentTime, n = cuadros, mal = 0;
+    if (!document.fullscreenElement || !video || !calidad()) return;
+    var t = video.currentTime, q = calidad(), mal = 0, q0 = q, vueltas = 0, deUno = video;
     vigia = setInterval(function () {
+      var n = calidad();
+      if (video !== deUno || n.t < q.t) { vigilarImagen(); return; } // Otro video, o empezó de nuevo.
       var avanza = !video.paused && !video.seeking && video.currentTime - t > 0.8;
-      mal = avanza && cuadros === n ? mal + 1 : 0;
+      mal = avanza && n.t - n.p <= q.t - q.p ? mal + 1 : 0;
       if (mal === 2 || mal === 5) enviar({ t: 'congelado', n: mal });
       if (mal === 5) video.currentTime = video.currentTime;
       t = video.currentTime;
-      n = cuadros;
+      q = n;
+      if (!video.paused && ++vueltas === 30) {
+        enviar({ t: 'fluidez', w: video.videoWidth, h: video.videoHeight, n: n.t - q0.t, p: n.p - q0.p, s: 30 });
+        vueltas = 0; q0 = n;
+      }
     }, 1000);
-    if (contado !== video) { contado = video; video.requestVideoFrameCallback(contar); }
-    else contar();
   }
   document.addEventListener('fullscreenchange', function () {
     var f = document.fullscreenElement;
