@@ -199,16 +199,19 @@ class Puntero(c: Context, private val web: () -> WebView?, private val subirAlTo
 
     /** Pone el puntero y el recuadro sobre el elemento, siempre juntos. */
     private fun seguir(o: JSONObject?): Boolean {
-        val a = o?.optJSONArray("r")
-        anclado = a != null
-        if (a == null) anillo = null
+        // Al entrar o salir de la pantalla completa la página puede no tener tamaño y no mandar números.
+        val a = o?.optJSONArray("r")?.let { r -> List(4) { r.optDouble(it) } }?.takeIf { r -> r.all(Double::isFinite) && width > 0 && height > 0 }
+        val px = o?.optDouble("x") ?: Double.NaN
+        val py = o?.optDouble("y") ?: Double.NaN
+        anclado = a != null && px.isFinite() && py.isFinite()
+        if (a == null || !anclado) anillo = null
         else {
-            x = (o.getDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
-            y = (o.getDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
+            x = (px * width).toFloat().coerceIn(0f, width - 1f)
+            y = (py * height).toFloat().coerceIn(0f, height - 1f)
             val g = dp(4)
-            val l = (a.getDouble(0) * width).toFloat() - g
-            val t = (a.getDouble(1) * height).toFloat() - g
-            anillo = RectF(l, t, l + (a.getDouble(2) * width).toFloat() + 2 * g, t + (a.getDouble(3) * height).toFloat() + 2 * g)
+            val l = (a[0] * width).toFloat() - g
+            val t = (a[1] * height).toFloat() - g
+            anillo = RectF(l, t, l + (a[2] * width).toFloat() + 2 * g, t + (a[3] * height).toFloat() + 2 * g)
         }
         invalidate()
         return anclado

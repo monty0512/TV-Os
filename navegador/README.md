@@ -22,6 +22,8 @@ Navegador para el TV, aparte de TV-Os, que bloquea anuncios y se maneja con el c
 | Mantener OK | Abre la barra (también al subir hasta el tope) |
 | Atrás | Página anterior; si no hay, Inicio |
 
+Con un video a pantalla completa: OK pausa u omite el anuncio cuando YouTube lo permite, ◀ ▶ saltan 10 segundos y ▼ abre el menú (calidad, subtítulos, velocidad, siguiente, salir). Las opciones salen de la propia página (`opciones()` en `pagina.js`); la calidad y Siguiente, solo en YouTube.
+
 En el control de Xiaomi, ≡ y SET los usa TV-Os, por eso la barra se abre con OK.
 
 ## Compilar

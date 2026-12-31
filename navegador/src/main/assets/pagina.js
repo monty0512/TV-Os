@@ -104,13 +104,89 @@
   var prestado = null;
   function devolver() { if (prestado) { prestado.controls = true; prestado = null; } }
 
+  // --- Opciones del video. YouTube tiene las suyas; en los demás sitios, las que da el propio video. ---
+  var CALIDADES = { hd1080: '1080p', hd720: '720p', large: '480p', medium: '360p', small: '240p', tiny: '144p' };
+  var elegida = 'auto', avisado = '';
+  function reproductor() { return video && video.closest('.html5-video-player'); }
+  /** Lo que ocupa la pantalla: en YouTube el reproductor entero, porque ahí van los subtítulos y "Omitir". */
+  function lienzo() { return reproductor() || video; }
+  function llamar(o, n) {
+    try { return o && typeof o[n] === 'function' ? o[n].apply(o, Array.prototype.slice.call(arguments, 2)) : undefined; } catch (e) { return undefined; }
+  }
+  function boton(sel) {
+    var r = reproductor(), b = r && r.querySelector(sel);
+    return b && b.style.display !== 'none' && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null;
+  }
+  function pistas() {
+    return Array.prototype.filter.call(video.textTracks || [], function (p) { return p.kind === 'subtitles' || p.kind === 'captions'; });
+  }
+  function opciones() {
+    if (!video) return;
+    var r = reproductor(), o = { t: 'opciones', vel: video.playbackRate, cal: [], sig: !!boton('.ytp-next-button') };
+    var niveles = llamar(r, 'getAvailableQualityLevels');
+    if (Array.isArray(niveles) && typeof r.setPlaybackQualityRange === 'function') {
+      niveles = niveles.filter(function (n) { return CALIDADES[n]; });
+      if (niveles.length > 1) o.cal = [{ v: 'auto', t: 'Automática' }].concat(niveles.map(function (n) { return { v: n, t: CALIDADES[n] }; }));
+      o.ahora = CALIDADES[llamar(r, 'getPlaybackQuality')] || '';
+      o.elegida = elegida;
+    }
+    var cc = boton('.ytp-subtitles-button'), l = pistas();
+    if (cc) o.sub = cc.getAttribute('aria-pressed') === 'true';
+    else if (!r && l.length) o.sub = l.some(function (p) { return p.mode === 'showing'; });
+    enviar(o);
+  }
+  function poner(k, v) {
+    if (!video) return;
+    var r = reproductor(), b;
+    if (k === 'cal') { elegida = v; llamar(r, 'setPlaybackQualityRange', v, v); }
+    else if (k === 'vel') { llamar(r, 'setPlaybackRate', v); video.playbackRate = v; }
+    else if (k === 'sig') { if ((b = boton('.ytp-next-button'))) b.click(); }
+    else if (k === 'omitir') { if ((b = saltable())) b.click(); }
+    else if (k === 'sub') {
+      if ((b = boton('.ytp-subtitles-button'))) b.click();
+      else pistas().forEach(function (p, i) { p.mode = v && !i ? 'showing' : 'disabled'; });
+    }
+    setTimeout(opciones, 300);
+  }
+
+  // Los anuncios de YouTube se ven enteros, salvo que YouTube ofrezca omitirlos: entonces se avisa al mando.
+  function enAnuncio() { var r = reproductor(); return !!r && r.classList.contains('ad-showing'); }
+  function saltable() {
+    var r = enAnuncio() && reproductor();
+    var l = r ? r.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button') : [];
+    for (var i = 0; i < l.length; i++) {
+      var c = l[i].getBoundingClientRect();
+      if (c.width > 8 && c.height > 8 && getComputedStyle(l[i]).visibility !== 'hidden') return l[i];
+    }
+    return null;
+  }
+  var guardia = 0;
+  function vigilarAnuncio() {
+    clearInterval(guardia);
+    avisado = '';
+    if (!document.fullscreenElement || !reproductor()) return;
+    var f = function () {
+      var hay = enAnuncio(), b = saltable(), c = b && b.getBoundingClientRect(), o = { t: 'anuncio', hay: hay };
+      if (c) { o.x = (c.left + c.right) / 2 / innerWidth; o.y = (c.top + c.bottom) / 2 / innerHeight; }
+      var t = JSON.stringify(o);
+      if (t !== avisado) { avisado = t; enviar(o); }
+    };
+    f();
+    guardia = setInterval(f, 500);
+  }
+
   // Con un video a pantalla completa no se dibuja el resto de la página: en un TV con poca memoria
   // las dos cosas no caben y la imagen se congela mientras el sonido sigue.
   var APAGADO = 'data-nav-apagado', apagados = [], regla = null;
   function apagar(v) {
     encender();
     if (!regla) {
-      var css = '[' + APAGADO + '],[' + APAGADO + '] *{visibility:hidden!important;animation-play-state:paused!important}';
+      var css = '[' + APAGADO + '],[' + APAGADO + '] *{visibility:hidden!important;animation-play-state:paused!important}' +
+        // YouTube a pantalla completa: el video la llena y sus controles dejan el sitio a los del mando.
+        '.html5-video-player:fullscreen .html5-video-container,.html5-video-player:fullscreen video{width:100%!important;height:100%!important;left:0!important;top:0!important}' +
+        ['chrome-top', 'chrome-bottom', 'gradient-top', 'gradient-bottom', 'pause-overlay-container'].map(function (n) {
+          return '.html5-video-player:fullscreen .ytp-' + n;
+        }).join() + '{opacity:0!important}';
       try {
         regla = new CSSStyleSheet();
         regla.replaceSync(css);
@@ -161,6 +237,7 @@
     var f = document.fullscreenElement;
     if (f) apagar(f); else { devolver(); encender(); }
     vigilarImagen();
+    vigilarAnuncio();
   });
   document.addEventListener('error', function (e) {
     var f = e.target && e.target.tagName === 'VIDEO' && e.target.error;
@@ -189,7 +266,7 @@
         if (n !== 'click') return;
         e.preventDefault();
         armado = 0;
-        if (video && video.requestFullscreen) video.requestFullscreen().catch(devolver);
+        if (video && lienzo().requestFullscreen) lienzo().requestFullscreen().catch(devolver);
       } else if (n === 'click') {
         var a = e.target && e.target.closest && e.target.closest('a[href]');
         enviar({ t: 'clic', href: a ? a.href : '' });
@@ -412,14 +489,16 @@
     else if (m.t === 'alternar') { if (video) { if (video.paused) video.play().catch(function () {}); else video.pause(); } }
     else if (m.t === 'pausar') { if (video) video.pause(); }
     else if (m.t === 'saltar') {
-      if (video) { video.currentTime = Math.max(0, Math.min((video.duration || 1e9) - 0.5, video.currentTime + m.s)); estado(true); }
-    } else if (m.t === 'armar') {
+      if (video && !enAnuncio()) { video.currentTime = Math.max(0, Math.min((video.duration || 1e9) - 0.5, video.currentTime + m.s)); estado(true); }
+    } else if (m.t === 'opciones') opciones();
+    else if (m.t === 'poner') poner(m.k, m.v);
+    else if (m.t === 'armar') {
       if (!video || !video.requestFullscreen) return;
       armado = Date.now() + 3000;
       if (video.controls) { prestado = video; video.controls = false; }
       setTimeout(function () { if (!document.fullscreenElement) devolver(); }, 3200);
       // Si el usuario acaba de pulsar en la página puede bastar con pedirlo.
-      video.requestFullscreen().then(function () { armado = 0; }).catch(function () {});
+      lienzo().requestFullscreen().then(function () { armado = 0; }).catch(function () {});
     }
   }
   // En un WebView antiguo el puente es un objeto de Java y no admite propiedades.

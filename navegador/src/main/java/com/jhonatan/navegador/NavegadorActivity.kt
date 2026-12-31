@@ -501,27 +501,35 @@ class NavegadorActivity : Activity(), Avisos {
 
     private fun atras() {
         when {
-            video.abierto -> {
-                video.cerrar()
-                puntero.visibility = View.VISIBLE
-            }
+            video.abierto -> if (!video.atras()) salirDelVideo()
             pila.isNotEmpty() -> if (!pila.last().atras()) volver()
             barraVisible -> if (barra.panelAbierto) barra.cerrarEscudo() else ocultarBarra()
             else -> atrasEnPagina()
         }
     }
 
+    fun salirDelVideo() {
+        video.cerrar()
+        puntero.visibility = View.VISIBLE
+    }
+
     private fun teclaVideo(k: Int, abajo: Boolean, repite: Int): Boolean {
+        if (video.menuAbierto && k in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER) {
+            if (abajo) video.teclaMenu(k, repite)
+            return true
+        }
         when (k) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE ->
                 if (abajo && repite == 0) {
                     // Sin contacto con el video (marco de otro sitio en un WebView antiguo): la barra espaciadora.
+                    if (k == KeyEvent.KEYCODE_DPAD_CENTER && video.omitir()) return true
                     if (pagina?.video != null) video.alternar()
                     else for (a in 0..1) pagina?.web?.dispatchKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_SPACE))
                 }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> if (abajo && repite % 3 == 0) video.saltar(-10)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (abajo && repite % 3 == 0) video.saltar(10)
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> if (abajo) video.mostrar()
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (abajo && repite == 0) video.abrirMenu()
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU -> if (abajo) video.mostrar()
             else -> return false
         }
         return true

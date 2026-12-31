@@ -195,6 +195,60 @@ class Recorrido : Instrumentation() {
         return b.getPixel((b.width * fx).toInt(), (b.height * fy).toInt()).also { Log.i(TAG, "PRUEBA color ${Integer.toHexString(it)}") }
     }
 
+    /** Página propia que imita las piezas del reproductor de YouTube que usa el menú. */
+    private fun pruebaMenu() {
+        val t = { act.pagina?.titulo.orEmpty() }
+        val f = { ui { act.video.findFocus()?.contentDescription?.toString().orEmpty() } }
+        val espera = { SystemClock.sleep(900) }
+        ui { act.abrir("$sitio/yt.html") }
+        hasta { act.pagina?.progreso == 100 && t() == "Falso" }
+        SystemClock.sleep(2000)
+        js("document.querySelector('video').play()")
+        ver("detecta el video", hasta(60) { act.pagina?.video != null })
+        ui { act.pantallaCompleta() }
+        ver("video a pantalla completa", hasta(40) { act.video.abierto })
+        SystemClock.sleep(1500)
+        tecla(K.KEYCODE_DPAD_DOWN)
+        ver("▼ abre el menú", hasta(10) { act.video.menuAbierto })
+        ver("empieza en Calidad: ${f()}", f() == "Calidad 720p")
+        foto("8-menu")
+        tecla(K.KEYCODE_DPAD_CENTER); espera()
+        ver("OK abre la lista en la elegida: ${f()}", f() == "Automática")
+        repeat(3) { tecla(K.KEYCODE_DPAD_DOWN) }
+        ver("▼ baja por la lista: ${f()}", f() == "480p")
+        foto("8b-calidad")
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("OK cambia la calidad", hasta(10) { "cal large" in t() })
+        ver("y el botón lo dice", hasta(10) { act.video.findFocus()?.contentDescription == "Calidad 480p" })
+        tecla(K.KEYCODE_DPAD_RIGHT); tecla(K.KEYCODE_DPAD_CENTER)
+        ver("subtítulos", hasta(10) { "sub true" in t() && act.video.findFocus()?.contentDescription == "Subtítulos Sí" })
+        tecla(K.KEYCODE_DPAD_RIGHT); tecla(K.KEYCODE_DPAD_CENTER); espera(); tecla(K.KEYCODE_DPAD_DOWN); tecla(K.KEYCODE_DPAD_CENTER)
+        ver("velocidad", hasta(10) { "vel 1.25" in t() })
+        tecla(K.KEYCODE_DPAD_CENTER); espera(); tecla(K.KEYCODE_BACK)
+        ver("Atrás cierra solo la lista: ${f()}", f().startsWith("Velocidad") && act.video.abierto)
+        tecla(K.KEYCODE_DPAD_UP)
+        ver("▲ cierra el menú", hasta(5) { !act.video.menuAbierto })
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("OK vuelve a pausar", hasta(10) { act.pagina?.video?.pausa == true })
+        tecla(K.KEYCODE_DPAD_CENTER)
+        js("anuncio(false)"); SystemClock.sleep(2000)
+        tecla(K.KEYCODE_DPAD_DOWN); espera()
+        ver("en un anuncio no hay menú", !act.video.menuAbierto)
+        js("anuncio(true)")
+        ver("sale Omitir anuncio", hasta(10) { buscarVista(act.video) { it.contentDescription == "Omitir anuncio" } != null })
+        foto("8c-anuncio")
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("OK lo omite", hasta(10) { "omitido" in t() })
+        Log.i(TAG, "PRUEBA ${ui(t)}")
+        ver("y el botón se va", hasta(10) { buscarVista(act.video) { it.contentDescription == "Omitir anuncio" } == null })
+        SystemClock.sleep(3000)
+        tecla(K.KEYCODE_DPAD_DOWN); hasta(10) { act.video.menuAbierto }
+        repeat(4) { tecla(K.KEYCODE_DPAD_RIGHT) }
+        ver("el último es Salir: ${f()}", f() == "Salir")
+        tecla(K.KEYCODE_DPAD_CENTER)
+        ver("y sale del video", hasta(10) { !act.video.abierto })
+    }
+
     /** YouTube no se alcanza desde la prueba: se pregunta al filtro lo mismo que preguntaría el WebView. */
     private fun pruebaYouTube() {
         ver("YouTube viene sin bloqueo", !Datos.bloqueaEn("youtube.com") && !Datos.bloqueaEn("youtube-nocookie.com"))
@@ -271,6 +325,10 @@ class Recorrido : Instrumentation() {
             pruebaCelular()
             pruebaDibujo("tras usar el celular")
             foto("v")
+            return
+        }
+        if (solo == "menu") {
+            pruebaMenu()
             return
         }
         if (solo == "youtube") {
