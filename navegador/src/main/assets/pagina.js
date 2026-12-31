@@ -7,6 +7,28 @@
   if (!puente) return;
   var enviar = function (o) { try { puente.postMessage(JSON.stringify(o)); } catch (e) {} };
 
+  // --- Formatos que este TV decodifica con fallos: se dice que no se pueden ver y el sitio manda otro ---
+  (function (malos) {
+    if (!malos) return;
+    function malo(t) { return malos.test(String(t)); }
+    function cambiar(o, n, f) {
+      var antes = o && o[n];
+      if (typeof antes === 'function') try { Object.defineProperty(o, n, { value: f(antes), configurable: true, writable: true }); } catch (e) {}
+    }
+    [window.MediaSource, window.ManagedMediaSource].forEach(function (m) {
+      cambiar(m, 'isTypeSupported', function (f) { return function (t) { return !malo(t) && f.apply(this, arguments); }; });
+    });
+    cambiar(window.HTMLMediaElement && HTMLMediaElement.prototype, 'canPlayType', function (f) { return function (t) { return malo(t) ? '' : f.apply(this, arguments); }; });
+    cambiar(window.MediaCapabilities && MediaCapabilities.prototype, 'decodingInfo', function (f) {
+      return function (c) {
+        var r = f.apply(this, arguments);
+        return c && c.video && malo(c.video.contentType) ? r.then(function (i) {
+          return { supported: false, smooth: false, powerEfficient: false, configuration: i.configuration, keySystemAccess: null };
+        }) : r;
+      };
+    });
+  })(/*FORMATOS*/null);
+
   // --- Ocultar elementos ---
   var hoja = null;
   function ocultar(sels) {
@@ -138,12 +160,12 @@
   }, true);
 
   // El sitio dejó de enviar el video: ni error ni imagen quieta con sonido, solo se acaban los datos.
-  var espera = 0;
+  var sinDatos = 0;
   document.addEventListener('waiting', function (e) {
     var v = e.target, pos = v.currentTime;
     if (v.tagName !== 'VIDEO') return;
-    clearTimeout(espera);
-    espera = setTimeout(function () {
+    clearTimeout(sinDatos);
+    sinDatos = setTimeout(function () {
       if (v.paused || v.seeking || v.currentTime !== pos) return;
       var b = v.buffered, queda = 0;
       for (var i = 0; i < b.length; i++) if (b.start(i) <= pos && b.end(i) > pos) queda = b.end(i) - pos;

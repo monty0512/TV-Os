@@ -381,6 +381,12 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
         private val fondoRapido = java.util.concurrent.Executors.newSingleThreadExecutor()
         private var guion: String? = null
         private fun guion(c: NavegadorActivity) =
-            guion ?: c.assets.open("pagina.js").reader().use { it.readText() }.also { guion = it }
+            guion ?: c.assets.open("pagina.js").reader().use { it.readText() }
+                .let { if (av1Falla) it.replace("/*FORMATOS*/null", "/av01/i") else it }.also { guion = it }
+
+        /** El decodificador AV1 de los TV con chip MStar daña el brillo de las primeras líneas de la imagen. */
+        private val av1Falla by lazy {
+            runCatching { android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { it.name.equals("OMX.MS.AV1.Decoder", true) } }.getOrDefault(false)
+        }
     }
 }

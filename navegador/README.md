@@ -10,6 +10,7 @@ Navegador para el TV, aparte de TV-Os, que bloquea anuncios y se maneja con el c
 - **Escribir:** `Teclado` es propio, así las sugerencias (`Sugerencias`) quedan a una flecha. Dictar abre el teclado del TV.
 - **Celular:** `Telefono` sirve `assets/celular.html` en la red local, con una dirección secreta que dura hasta cerrar el navegador. Fuera de pantalla no escucha.
 - **Video a pantalla completa:** se oculta el resto de la página, porque en TV con poca memoria el WebView se queda sin espacio para dibujar.
+- **AV1:** en los TV con `OMX.MS.AV1.Decoder` no se ofrece, porque daña las primeras líneas de la imagen.
 - **Logo:** se rehace con `marca/exportar.js`.
 
 ## Control
