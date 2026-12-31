@@ -23,6 +23,7 @@ object Datos {
     private val sinBloqueo = HashSet<String>()
 
     const val MAX_PESTANAS = 6
+    private const val YOUTUBE = "youtube.com"
     private const val MAX_HISTORIAL = 200
 
     fun iniciar(c: Context) {
@@ -33,6 +34,11 @@ object Datos {
         leer("historial", historial)
         lista("pestanas").forEach { pestanas += Pestana(it.getLong("id"), it.getString("u"), it.optString("t")) }
         sinBloqueo += p.getStringSet("sinBloqueo", emptySet())!!
+        // YouTube corta el video si se bloquean sus anuncios. Una sola vez: después manda el escudo.
+        if (!p.getBoolean("youtubeLibre", false)) {
+            ponerBloqueo(YOUTUBE, false)
+            p.edit().putBoolean("youtubeLibre", true).apply()
+        }
         if (!p.contains("favoritos")) {
             favoritos += Sitio("https://www.google.com/", "Google")
             favoritos += Sitio("https://es.wikipedia.org/", "Wikipedia")
@@ -82,7 +88,10 @@ object Datos {
     }
 
     // Sitios donde se apagó el escudo. Lo consultan los hilos de red.
-    fun bloqueaEn(sitio: String) = bloquear && synchronized(sinBloqueo) { sitio !in sinBloqueo }
+    fun bloqueaEn(sitio: String): Boolean {
+        val s = if (sitio == "youtube-nocookie.com") YOUTUBE else sitio // Su reproductor dentro de otras páginas.
+        return bloquear && synchronized(sinBloqueo) { s !in sinBloqueo }
+    }
     fun ponerBloqueo(sitio: String, si: Boolean) {
         synchronized(sinBloqueo) { if (si) sinBloqueo -= sitio else sinBloqueo += sitio }
         p.edit().putStringSet("sinBloqueo", HashSet(sinBloqueo)).apply()

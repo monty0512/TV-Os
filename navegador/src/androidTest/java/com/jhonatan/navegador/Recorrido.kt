@@ -195,6 +195,36 @@ class Recorrido : Instrumentation() {
         return b.getPixel((b.width * fx).toInt(), (b.height * fy).toInt()).also { Log.i(TAG, "PRUEBA color ${Integer.toHexString(it)}") }
     }
 
+    /** YouTube no se alcanza desde la prueba: se pregunta al filtro lo mismo que preguntaría el WebView. */
+    private fun pruebaYouTube() {
+        ver("YouTube viene sin bloqueo", !Datos.bloqueaEn("youtube.com") && !Datos.bloqueaEn("youtube-nocookie.com"))
+        ver("los demás sitios siguen con bloqueo", Datos.bloqueaEn("eltiempo.com") && Datos.bloqueaEn("google.com"))
+        ui { act.abrir("$sitio/lista.html") }
+        hasta { act.pagina?.titulo == "Lista" && act.pagina?.progreso == 100 }
+        val anuncio = "https://googleads.g.doubleclick.net/pagead/id"
+        val medicion = "https://www.youtube.com/api/stats/ads?ver=2"
+        ver("en otra página se bloquea el anuncio", corta(anuncio, "$sitio/"))
+        ver("sin página de origen también", corta(anuncio, null))
+        ver("dentro del reproductor de YouTube no", !corta(anuncio, "https://www.youtube.com/") && !corta(medicion, "https://www.youtube-nocookie.com/"))
+        ui { Datos.ponerBloqueo("youtube.com", true) }
+        ver("el escudo lo vuelve a encender", corta(medicion, "https://www.youtube.com/"))
+        ui { Datos.ponerBloqueo("youtube.com", false) }
+    }
+
+    private fun corta(u: String, origen: String?): Boolean {
+        val r = object : android.webkit.WebResourceRequest {
+            override fun getUrl() = android.net.Uri.parse(u)
+            override fun isForMainFrame() = false
+            override fun isRedirect() = false
+            override fun hasGesture() = false
+            override fun getMethod() = "GET"
+            override fun getRequestHeaders() = if (origen == null) mapOf() else mapOf("Referer" to origen)
+        }
+        var c: android.webkit.WebViewClient? = null
+        ui { c = act.pagina!!.web.webViewClient }
+        return c!!.shouldInterceptRequest(act.pagina!!.web, r) != null
+    }
+
     private fun pruebaCelular() {
         ui { act.verCodigo() }
         val url = buscarTexto(act.window.decorView) { it.startsWith("http://") }.orEmpty()
@@ -241,6 +271,10 @@ class Recorrido : Instrumentation() {
             pruebaCelular()
             pruebaDibujo("tras usar el celular")
             foto("v")
+            return
+        }
+        if (solo == "youtube") {
+            pruebaYouTube()
             return
         }
         if (solo == "cambios") {

@@ -195,6 +195,7 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
                 if (!bloquea || permisos and Tipos.OCULTAR != 0) return
                 val inicio = m.optString("t") == "inicio"
                 val host = if (principal || !inicio) hostPagina else Motor.hostDe(m.optString("url")).ifEmpty { hostPagina }
+                if (!principal && !Datos.bloqueaEn(Motor.sitio(host))) return
                 val generales = permisos and Tipos.OCULTAR_GENERICO == 0
                 val nombres = if (inicio) emptyList() else m.optJSONArray("n")?.let { a -> List(minOf(a.length(), 800)) { a.optString(it) } }.orEmpty()
                 fondoRapido.execute {
@@ -234,6 +235,9 @@ class Pagina(private val act: NavegadorActivity, private val avisos: Avisos) {
                 return null
             }
             if (!bloquea) return null
+            // Un reproductor metido en otra página sigue lo elegido para su propio sitio.
+            val marco = r.requestHeaders["Referer"]?.let(Motor::hostDe).orEmpty()
+            if (marco.isNotEmpty() && !Datos.bloqueaEn(Motor.sitio(marco))) return null
             return when (Bloqueo.motor()?.consultar(u, Bloqueo.tipo(r), hostPagina)) {
                 Motor.Resultado.ANUNCIO -> vacio(anuncios)
                 Motor.Resultado.RASTREADOR -> vacio(rastreadores)

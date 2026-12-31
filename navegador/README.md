@@ -33,7 +33,7 @@ LISTAS=<carpeta> ./gradlew :navegador:testDebugUnitTest --tests '*CrearIndice*'
 ```
 
 ## Límites
-- No garantiza quitar los anuncios de YouTube.
+- YouTube viene sin bloqueo, porque corta el video cuando se bloquean sus anuncios. Se cambia en el escudo.
 - No descarga ni sube archivos, y niega cámara, micrófono y ubicación.
 
 ## Licencias
